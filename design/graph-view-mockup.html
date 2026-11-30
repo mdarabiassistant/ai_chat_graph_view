@@ -1,0 +1,1191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gemini Graph: graph view mockup</title>
+<style>
+:root{
+  --bg:#131314; --surface:#1e1f20; --surface2:#282a2c; --surface3:#37393b;
+  --line:#3c4043; --line2:#4f5357; --hair:#232425;
+  --text:#e3e3e3; --muted:#a8abb0; --dim:#7b8086;
+  --blue:#8ab4f8; --blue-bg:#1f3760; --blue-fg:#d3e3fd;
+  --purple:#c58af9; --purple-bg:#2e2440;
+  --green:#81c995; --red:#f28b82;
+  --font:"Google Sans Text","Google Sans",system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font:14px/1.45 var(--font);-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
+button:disabled{opacity:.45;cursor:default}
+input,textarea{font:inherit;color:inherit}
+svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+b{font-weight:600}
+
+/* ---------- shell ---------- */
+.app{display:grid;grid-template-columns:236px 1fr;height:100vh}
+.rail{background:var(--surface);display:flex;flex-direction:column;padding:12px 10px;gap:2px;min-width:0}
+.rail .top{display:flex;align-items:center;gap:12px;padding:6px 10px 16px;color:var(--muted)}
+.rail .top .wm{font-size:19px;color:var(--text)}
+.rail .newchat{display:flex;align-items:center;gap:10px;padding:9px 16px;border-radius:999px;background:var(--surface2);color:var(--muted);width:max-content;margin:0 4px 14px;font-size:13.5px}
+.rail h4{margin:12px 14px 4px;font-size:12px;font-weight:500;color:var(--dim)}
+.rail .item{display:flex;align-items:center;gap:10px;padding:8px 14px;border-radius:999px;color:var(--muted);white-space:nowrap;overflow:hidden;font-size:13.5px}
+.rail .item span{overflow:hidden;text-overflow:ellipsis}
+.rail .item.active{background:var(--blue-bg);color:var(--blue-fg)}
+.rail .item:not(.active):hover{background:var(--surface2)}
+.rail .spacer{flex:1}
+.rail .note{font-size:11px;color:var(--dim);padding:10px 14px 2px;border-top:1px dashed var(--line);line-height:1.4}
+main{display:flex;flex-direction:column;min-width:0;min-height:0}
+
+.topbar{height:58px;display:flex;align-items:center;gap:12px;padding:0 16px 0 20px;border-bottom:1px solid var(--hair);flex:none}
+.gname{display:flex;flex-direction:column;min-width:0;width:260px}
+.gname .t{font-size:16px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gname .c{font-size:12px;color:var(--dim)}
+.seg{display:flex;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:3px;margin:0 auto}
+.seg button{display:flex;align-items:center;gap:7px;padding:6px 16px;border-radius:999px;color:var(--muted);font-size:13px}
+.seg button.on{background:var(--blue-bg);color:var(--blue-fg)}
+.seg kbd{font:11px var(--font);color:var(--dim);border:1px solid var(--line);border-radius:4px;padding:0 4px;margin-left:2px}
+.search{display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:7px 14px;color:var(--dim);width:210px}
+.search input{background:none;border:0;outline:0;width:100%;font-size:13px}
+.btn{display:inline-flex;align-items:center;gap:7px;padding:8px 14px;border-radius:999px;font-size:13px;color:var(--text);background:var(--surface2);border:1px solid transparent;white-space:nowrap}
+.btn:hover:not(:disabled){background:var(--surface3)}
+.btn.primary{background:#a8c7fa;color:#062e6f;font-weight:500}
+.btn.primary:hover:not(:disabled){background:#c2d7fb}
+.btn.ghost{background:transparent;border-color:var(--line)}
+.btn.ghost:hover:not(:disabled){background:var(--surface2)}
+.btn.danger{color:var(--red)}
+.btn.sm{padding:5px 11px;font-size:12.5px}
+
+/* ---------- graph canvas ---------- */
+#graphView{position:relative;flex:1;min-height:0;overflow:hidden}
+#viewport{position:absolute;inset:0;cursor:grab;background-image:radial-gradient(circle,#2e3033 1.1px,transparent 1.3px);background-size:22px 22px}
+#viewport.panning{cursor:grabbing}
+#viewport.picking .node{cursor:copy}
+#world{position:absolute;left:0;top:0;transform-origin:0 0}
+#edges{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none}
+.edge{fill:none;stroke:#4f5357;stroke-width:2}
+.edge.merge{stroke:#76589f;stroke-dasharray:7 6}
+.edge.hi{stroke:var(--blue)}
+.edge.merge.hi{stroke:var(--purple)}
+#tempEdge{fill:none;stroke:var(--purple);stroke-width:2;stroke-dasharray:5 5}
+#labels{position:absolute;left:0;top:0}
+.elabel{position:absolute;transform:translate(-50%,-50%);font-size:11.5px;color:var(--muted);background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:2px 10px;white-space:nowrap;max-width:118px;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+.elabel .at{color:var(--dim)}
+.elabel.hi{color:var(--blue-fg);border-color:#3d5a8a}
+
+.node{position:absolute;width:276px;background:var(--surface);border:1px solid var(--line);border-radius:18px;box-shadow:0 1px 2px rgba(0,0,0,.3),0 6px 18px rgba(0,0,0,.22);user-select:none;transition:box-shadow .15s,border-color .15s,opacity .2s}
+.node:hover{border-color:var(--line2)}
+.node.sel{border-color:var(--blue);box-shadow:0 0 0 1px var(--blue),0 10px 30px rgba(0,0,0,.45)}
+.node.merge.sel{border-color:var(--purple);box-shadow:0 0 0 1px var(--purple),0 10px 30px rgba(0,0,0,.45)}
+.node.dim{opacity:.25}
+.node.dragging{box-shadow:0 18px 44px rgba(0,0,0,.6);z-index:5}
+.node.drop-target{border-color:var(--purple);box-shadow:0 0 0 2px var(--purple)}
+.node.err{border-color:#6b3936}
+@property --ang{syntax:'<angle>';inherits:false;initial-value:0deg}
+.node.generating::before{content:"";position:absolute;inset:-2px;border-radius:20px;padding:2px;background:conic-gradient(from var(--ang),#4b8df8,#c58af9,#f28b82,#fbbc04,#4b8df8);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:spinAng 2.6s linear infinite;pointer-events:none}
+@keyframes spinAng{to{--ang:360deg}}
+.node-head{display:flex;align-items:center;gap:9px;padding:12px 12px 2px 12px;cursor:grab}
+.kind{width:26px;height:26px;border-radius:9px;display:grid;place-items:center;background:var(--surface2);color:var(--muted);flex:none}
+.kind.root{color:var(--blue)}
+.kind.merge{color:var(--purple);background:var(--purple-bg)}
+.kind svg.i{width:15px;height:15px}
+.title{flex:1;min-width:0;font-weight:500;font-size:14.5px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word;border-radius:6px;padding:1px 4px;margin-left:-4px;outline:0}
+.title[contenteditable=true]{background:var(--bg);box-shadow:0 0 0 1px var(--blue);white-space:normal;cursor:text;user-select:text;text-overflow:clip}
+.chip{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;padding:2px 9px 2px 8px;border-radius:999px;background:var(--surface2);color:var(--muted);white-space:nowrap;flex:none;line-height:18px}
+.chip .dot{width:7px;height:7px;border-radius:50%;background:currentColor}
+.chip svg.i{width:12px;height:12px;stroke-width:2.6}
+.chip.done{color:var(--green);background:rgba(129,201,149,.1)}
+.chip.new{color:#0b1f3f;background:var(--blue);font-weight:600}
+.chip.new .dot{background:#0b1f3f}
+.chip.generating{color:var(--blue-fg);background:rgba(138,180,248,.13)}
+.chip.error{color:var(--red);background:rgba(242,139,130,.12)}
+.spin{width:10px;height:10px;border-radius:50%;border:2px solid rgba(138,180,248,.28);border-top-color:var(--blue);animation:rot .8s linear infinite}
+@keyframes rot{to{transform:rotate(360deg)}}
+.node-meta{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--dim);padding:4px 14px 9px 47px;white-space:nowrap;overflow:hidden}
+.node-meta .mt{overflow:hidden;text-overflow:ellipsis}
+.node-body{margin:0 10px;padding:10px 12px;background:var(--bg);border-radius:12px;font-size:13px;color:#c9cbce;line-height:1.5;min-height:60px}
+.node-body .clamp{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.node-body.muted{color:var(--dim);font-style:italic}
+.node-body.err{color:#e8b4b0}
+.node-body .lbl{display:block;font-size:10.5px;letter-spacing:.04em;text-transform:uppercase;color:var(--dim);margin-bottom:2px}
+.cursor{display:inline-block;width:7px;height:13px;background:var(--blue);vertical-align:-2px;margin-left:2px;border-radius:1px;animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{opacity:0}}
+.shimmer{background:linear-gradient(90deg,#55595e 0%,#c9cbce 50%,#55595e 100%);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shim 1.5s linear infinite}
+@keyframes shim{from{background-position:100% 0}to{background-position:-100% 0}}
+.node-quick{display:none;margin:8px 10px 0;align-items:center;gap:6px;background:var(--surface2);border-radius:999px;padding:3px 3px 3px 14px;border:1px solid var(--line)}
+.node-quick:focus-within{border-color:var(--blue)}
+.node.quick .node-quick{display:flex}
+.node-quick input{flex:1;background:none;border:0;outline:0;font-size:13px;min-width:0}
+.node-quick button{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;color:var(--blue)}
+.node-quick button:hover{background:var(--surface3)}
+.node-foot{display:flex;gap:2px;padding:8px 8px 9px 8px}
+.node-foot button{display:flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;font-size:12.5px;color:var(--muted)}
+.node-foot button:hover{background:var(--surface2);color:var(--text)}
+.node-foot .push{margin-left:auto}
+.port{position:absolute;top:50%;width:14px;height:14px;margin-top:-7px;border-radius:50%;background:var(--surface);border:2px solid var(--line2);opacity:0;transition:opacity .15s,transform .15s}
+.port.in{left:-8px;pointer-events:none}
+.port.out{right:-8px;cursor:crosshair}
+.node:hover .port,.node.sel .port{opacity:1}
+.port.out:hover{border-color:var(--purple);background:var(--purple-bg);transform:scale(1.3)}
+
+/* ---------- floating chrome ---------- */
+.float{position:absolute;z-index:8}
+.guide{top:14px;left:14px;width:268px;background:rgba(30,31,32,.94);backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:16px;padding:12px 14px 12px 16px;font-size:12.5px;color:var(--muted)}
+.guide h5{margin:0 0 6px;font-size:13px;color:var(--text);font-weight:500;display:flex;align-items:center;justify-content:space-between}
+.guide h5 button{color:var(--dim);display:grid;place-items:center;width:24px;height:24px;border-radius:50%}
+.guide h5 button:hover{background:var(--surface2)}
+.guide ul{margin:0;padding-left:16px}
+.guide li{margin:3px 0}
+.guide kbd,.kb{font:11px var(--font);color:var(--text);background:var(--surface2);border:1px solid var(--line);border-radius:5px;padding:0 5px}
+.legend{left:14px;bottom:14px;display:flex;gap:14px;align-items:center;background:rgba(30,31,32,.94);border:1px solid var(--line);border-radius:999px;padding:7px 16px;font-size:12px;color:var(--muted)}
+.legend span{display:flex;align-items:center;gap:6px}
+.legend .sw{width:8px;height:8px;border-radius:50%}
+.legend .ln{width:22px;height:0;border-top:2px solid #4f5357}
+.legend .ln.m{border-top:2px dashed #76589f}
+.zoom{right:14px;bottom:14px;display:flex;align-items:center;gap:2px;background:rgba(30,31,32,.94);border:1px solid var(--line);border-radius:999px;padding:4px;transition:right .22s cubic-bezier(.2,.8,.2,1)}
+.zoom.shift{right:410px}
+.zoom button{height:32px;min-width:32px;padding:0 10px;border-radius:999px;display:flex;align-items:center;gap:6px;justify-content:center;color:var(--muted);font-size:12.5px}
+.zoom button:hover{background:var(--surface2);color:var(--text)}
+.zoom .sep{width:1px;height:18px;background:var(--line);margin:0 4px}
+#zoomPct{min-width:52px}
+.selbar{left:50%;top:14px;transform:translateX(-50%);display:none;align-items:center;gap:10px;background:var(--surface2);border:1px solid var(--line2);border-radius:999px;padding:6px 6px 6px 18px;box-shadow:0 12px 32px rgba(0,0,0,.5);font-size:13px;white-space:nowrap}
+.selbar.on{display:flex}
+.selbar .muted{color:var(--dim)}
+.selbar .lead{display:flex;align-items:center;gap:8px}
+.selbar .lead svg{color:var(--purple)}
+#toasts{left:50%;top:70px;transform:translateX(-50%);display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none}
+.toast{pointer-events:auto;display:flex;align-items:center;gap:14px;background:#e3e3e3;color:#1f1f1f;border-radius:10px;padding:10px 12px 10px 16px;font-size:13px;box-shadow:0 8px 24px rgba(0,0,0,.4);animation:tin .2s ease-out}
+.toast button{color:#0b57d0;font-weight:600;padding:2px 6px;border-radius:6px}
+.toast button:hover{background:rgba(11,87,208,.08)}
+@keyframes tin{from{opacity:0;transform:translateY(6px)}}
+.empty{position:absolute;inset:0;display:none;place-items:center;text-align:center;color:var(--muted);pointer-events:none}
+.empty.on{display:grid}
+.empty div{pointer-events:auto}
+
+/* ---------- inspector ---------- */
+#inspector{position:absolute;top:12px;right:12px;bottom:12px;width:384px;z-index:9;background:var(--surface);border:1px solid var(--line);border-radius:22px;display:flex;flex-direction:column;transform:translateX(calc(100% + 30px));transition:transform .22s cubic-bezier(.2,.8,.2,1);box-shadow:0 16px 48px rgba(0,0,0,.5);overflow:hidden}
+#inspector.open{transform:none}
+.ins-head{display:flex;align-items:center;gap:10px;padding:16px 14px 6px 18px}
+.ins-head .title{font-size:17px;white-space:normal}
+.ins-head .x{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;color:var(--muted);flex:none}
+.ins-head .x:hover{background:var(--surface2)}
+.ins-lineage{display:flex;flex-wrap:wrap;align-items:center;gap:2px;padding:0 18px 10px 54px;font-size:12px;color:var(--dim)}
+.ins-lineage button{padding:1px 6px;border-radius:6px;color:var(--muted)}
+.ins-lineage button:hover{background:var(--surface2);color:var(--text)}
+.ins-lineage svg.i{width:12px;height:12px}
+.ins-actions{display:flex;gap:6px;padding:4px 16px 12px}
+.ins-actions .danger{margin-left:auto}
+.ins-gist{margin:0 16px 12px;padding:10px 14px;border-radius:14px;background:var(--bg);font-size:13px;color:#c9cbce}
+.ins-gist .lbl{display:block;font-size:10.5px;letter-spacing:.04em;text-transform:uppercase;color:var(--dim);margin-bottom:3px}
+.ins-thread{flex:1;overflow:auto;padding:14px 16px 6px;border-top:1px solid var(--hair);font-size:13px}
+.ins-composer{padding:10px 12px 12px;border-top:1px solid var(--hair)}
+
+/* ---------- messages (shared by inspector + chat) ---------- */
+.msg{margin:0 0 20px}
+.msg.user{display:flex;justify-content:flex-end}
+.msg.user .bubble{background:var(--surface2);padding:11px 18px;border-radius:22px 6px 22px 22px;max-width:78%;white-space:pre-wrap}
+#inspector .msg.user .bubble{background:var(--surface3);padding:9px 14px;max-width:88%}
+.msg.mergep .bubble{background:var(--purple-bg)!important;border:1px solid #4d3a6b}
+.mtag{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--purple);margin-bottom:4px;font-weight:500}
+.mtag svg.i{width:12px;height:12px}
+.msg.model{display:flex;gap:14px}
+#inspector .msg.model{gap:10px}
+.avatar{width:26px;height:26px;border-radius:50%;flex:none;margin-top:1px;background:conic-gradient(from 210deg,#4b8df8,#c58af9,#f28b82,#4b8df8);-webkit-mask:radial-gradient(circle,transparent 6px,#000 6.5px);mask:radial-gradient(circle,transparent 6px,#000 6.5px)}
+#inspector .avatar{width:20px;height:20px;-webkit-mask:radial-gradient(circle,transparent 4.5px,#000 5px);mask:radial-gradient(circle,transparent 4.5px,#000 5px)}
+.mbody{flex:1;min-width:0;padding-top:2px}
+.mbody p{margin:0 0 10px}
+.mbody ul{margin:0 0 10px;padding-left:20px}
+.mbody li{margin:3px 0}
+.mtools{display:flex;align-items:center;gap:2px;margin-top:2px;opacity:0;transition:opacity .15s}
+.msg:hover .mtools,.msg:last-child .mtools{opacity:1}
+.mtools .t{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;color:var(--dim)}
+.mtools .t:hover{background:var(--surface2)}
+.forkhere{display:flex;align-items:center;gap:6px;padding:4px 11px;border-radius:999px;font-size:12px;color:var(--blue);border:1px solid #2d4a7a;background:rgba(138,180,248,.06);margin-left:4px}
+.forkhere:hover{background:rgba(138,180,248,.14)}
+.forkhere svg.i{width:13px;height:13px}
+.ctx{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:left;background:transparent;border:1px dashed var(--line2);border-radius:14px;padding:10px 14px;margin-bottom:20px;color:var(--muted);font-size:12.5px}
+button.ctx:hover{background:var(--surface2)}
+.ctx svg.i{margin-top:1px}
+.ctx.open > svg.i{transform:rotate(90deg)}
+.ctx.merge{border-color:#5b4580;color:#d7c2f5}
+.ctx .srcs{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.srclink{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;background:var(--purple-bg);color:#e6d4fb;font-size:12px}
+.srclink:hover{background:#3b2e52}
+.srclink small{color:#a993c7}
+.inh{opacity:.62;border-left:2px solid var(--line);padding-left:14px;margin:-8px 0 22px}
+.msg-err{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:14px;background:rgba(242,139,130,.08);border:1px solid #6b3936;color:#e8b4b0;font-size:13px;margin-bottom:16px}
+.msg-err .btn{margin-left:auto}
+.draft-hint{color:var(--dim);font-style:italic;font-size:13px;text-align:center;padding:6px 0 10px}
+
+.cbox{display:flex;align-items:flex-end;gap:6px;background:var(--surface2);border:1px solid var(--line);border-radius:26px;padding:5px 5px 5px 18px}
+.cbox:focus-within{border-color:#5f6368}
+.cbox textarea{flex:1;background:none;border:0;outline:0;resize:none;padding:8px 0;max-height:160px;min-height:22px;line-height:1.45;font-size:14px}
+.sendbtn{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;color:var(--blue);flex:none}
+.sendbtn:hover:not(:disabled){background:var(--surface3)}
+
+/* ---------- chat view ---------- */
+#chatView{flex:1;min-height:0;display:none;grid-template-columns:1fr 300px}
+#chatView.on{display:grid}
+.chat-main{display:flex;flex-direction:column;min-width:0;min-height:0}
+.crumbs{display:flex;align-items:center;gap:2px;padding:9px 20px;border-bottom:1px solid var(--hair);font-size:13px;color:var(--muted);min-height:46px;flex-wrap:wrap}
+.crumbs > svg.i{width:13px;height:13px;color:var(--dim)}
+.crumbs button.c{padding:4px 10px;border-radius:999px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.crumbs button.c:hover{background:var(--surface2);color:var(--text)}
+.crumbs .cur{color:var(--text);font-weight:500;padding:4px 8px;border-radius:6px;outline:0}
+.crumbs .cur[contenteditable=true]{background:var(--bg);box-shadow:0 0 0 1px var(--blue)}
+.crumbs .chip{margin-left:6px}
+.ext-note{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--dim)}
+.chat-scroll{flex:1;overflow:auto}
+.chat-col{max-width:780px;margin:0 auto;padding:28px 28px 30px}
+.chat-col .mbody{font-size:15px;line-height:1.6}
+.composer{padding:6px 28px 14px}
+.composer .cbox{max-width:780px;margin:0 auto;background:var(--surface);border-radius:30px;padding:7px 7px 7px 22px}
+.disclaimer{text-align:center;font-size:11.5px;color:var(--dim);margin-top:8px}
+.branches{border-left:1px solid var(--hair);padding:16px 14px;overflow:auto;background:#161718}
+.branches h5{margin:16px 6px 8px;font-size:11.5px;font-weight:500;letter-spacing:.04em;text-transform:uppercase;color:var(--dim)}
+.branches h5:first-child{margin-top:2px}
+.bcard{display:flex;gap:10px;width:100%;text-align:left;padding:10px 12px;border-radius:14px;border:1px solid var(--line);background:var(--surface);margin-bottom:8px}
+.bcard:hover{border-color:var(--line2);background:var(--surface2)}
+.bcard.cur{border-color:var(--blue)}
+.bcard .bt{font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bcard .bg{font-size:12px;color:var(--dim);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:1px}
+.bcard > div{min-width:0;flex:1}
+.sdot{width:8px;height:8px;border-radius:50%;margin-top:6px;flex:none;background:var(--green)}
+.sdot.generating{background:var(--blue);box-shadow:0 0 0 3px rgba(138,180,248,.25);animation:pulse 1.2s ease-in-out infinite}
+.sdot.new{background:var(--blue)}
+.sdot.error{background:var(--red)}
+.sdot.draft{background:var(--dim)}
+@keyframes pulse{50%{box-shadow:0 0 0 6px rgba(138,180,248,0)}}
+.branches .acts{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+.branches .acts .btn{justify-content:center}
+.branches .none{font-size:12.5px;color:var(--dim);padding:0 6px 6px}
+
+/* ---------- merge dialog ---------- */
+dialog{background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:26px;width:540px;max-width:calc(100vw - 40px);padding:0;box-shadow:0 24px 64px rgba(0,0,0,.6)}
+dialog::backdrop{background:rgba(0,0,0,.55)}
+.dlg{padding:22px 24px 20px}
+.dlg-head{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+.dlg-head h3{margin:0;font-size:20px;font-weight:400}
+.dlg-head .kind{width:34px;height:34px;border-radius:11px}
+.dlg-sec{margin-bottom:16px}
+.dlg-sec > label{display:block;font-size:12px;color:var(--muted);margin-bottom:7px}
+.msrc{display:flex;flex-wrap:wrap;gap:6px}
+.msrc .srclink{padding:5px 8px 5px 12px;font-size:13px}
+.msrc .srclink button{width:18px;height:18px;border-radius:50%;display:grid;place-items:center;color:#a993c7}
+.msrc .srclink button:hover{background:rgba(255,255,255,.08)}
+.msrc .srclink svg.i{width:12px;height:12px}
+.strats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.strats button{text-align:left;padding:10px 14px;border-radius:14px;border:1px solid var(--line);display:flex;flex-direction:column;gap:2px}
+.strats button b{font-weight:500;font-size:13.5px}
+.strats button span{font-size:12px;color:var(--dim)}
+.strats button:hover{background:var(--surface2)}
+.strats button.on{border-color:var(--purple);background:var(--purple-bg)}
+.strats button.on span{color:#c4b0de}
+.dlg textarea,.dlg input{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px;outline:0;resize:vertical;font-size:13.5px}
+.dlg textarea:focus,.dlg input:focus{border-color:var(--purple)}
+.hint{display:flex;gap:7px;font-size:12px;color:var(--dim);margin-top:7px;line-height:1.4}
+.hint svg.i{width:14px;height:14px;margin-top:1px}
+.dlg-foot{display:flex;justify-content:flex-end;gap:8px;margin-top:6px}
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- Gemini's own sidebar: kept as-is, the extension only adds a "Graphs" section -->
+  <aside class="rail">
+    <div class="top"><span data-ic="menu"></span><span class="wm">Gemini</span></div>
+    <div class="newchat"><span data-ic="pencil"></span>New chat</div>
+    <h4>Graphs</h4>
+    <div class="item active"><span data-ic="graph"></span><span>Japan trip planning</span></div>
+    <div class="item"><span data-ic="graph"></span><span>Pricing model v2</span></div>
+    <div class="item"><span data-ic="graph"></span><span>Thesis outline</span></div>
+    <h4>Recent</h4>
+    <div class="item"><span data-ic="chat"></span><span>Fix flaky Playwright test</span></div>
+    <div class="item"><span data-ic="chat"></span><span>Sourdough hydration math</span></div>
+    <div class="item"><span data-ic="chat"></span><span>Rewrite cover letter intro</span></div>
+    <div class="item"><span data-ic="chat"></span><span>Explain HNSW indexes</span></div>
+    <div class="spacer"></div>
+    <div class="note">Mockup: this is Gemini's existing sidebar. The extension adds only the <b>Graphs</b> section.</div>
+  </aside>
+
+  <main>
+    <header class="topbar">
+      <div class="gname"><div class="t" id="gTitle">Japan trip planning</div><div class="c" id="gCount"></div></div>
+      <div class="seg" role="tablist">
+        <button id="tabGraph" class="on"><span data-ic="graph"></span>Graph</button>
+        <button id="tabChat"><span data-ic="chat"></span>Chat</button>
+      </div>
+      <label class="search"><span data-ic="search"></span><input id="q" placeholder="Find a node…"></label>
+      <button class="btn primary" id="newRoot"><span data-ic="plus"></span>New chat node</button>
+    </header>
+
+    <!-- ===== GRAPH VIEW ===== -->
+    <section id="graphView">
+      <div id="viewport">
+        <div id="world">
+          <svg id="edges">
+            <defs>
+              <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1 L9,5 L0,9z" fill="#4f5357"/></marker>
+              <marker id="ahh" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1 L9,5 L0,9z" fill="#8ab4f8"/></marker>
+              <marker id="ahm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1 L9,5 L0,9z" fill="#76589f"/></marker>
+              <marker id="ahmh" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1 L9,5 L0,9z" fill="#c58af9"/></marker>
+            </defs>
+            <g id="edgeG"></g>
+            <path id="tempEdge" d=""/>
+          </svg>
+          <div id="labels"></div>
+          <div id="nodes"></div>
+        </div>
+      </div>
+
+      <div class="empty" id="empty"><div><p>This graph is empty.</p><button class="btn primary" id="emptyNew"><span data-ic="plus"></span>Start a chat node</button></div></div>
+
+      <div class="float guide" id="guide">
+        <h5>Try the mockup <button id="guideX" title="Hide"><span data-ic="close"></span></button></h5>
+        <ul>
+          <li>Click a node to inspect and chat with it</li>
+          <li>Double-click a title to rename it</li>
+          <li><b>Fork</b> a node, or fork from any message</li>
+          <li>⇧-click two or more nodes, then <b>Merge</b></li>
+          <li>Or drag a node's right handle onto another node</li>
+          <li>Scroll to pan · <kbd>⌘</kbd>/<kbd>Ctrl</kbd>+scroll or pinch to zoom</li>
+          <li><kbd>F</kbd> fork · <kbd>M</kbd> merge · <kbd>R</kbd> rename · <kbd>↵</kbd> open · <kbd>Del</kbd> delete · <kbd>G</kbd> switch view</li>
+        </ul>
+      </div>
+
+      <div class="float legend">
+        <span><i class="sw" style="background:var(--dim)"></i>Draft</span>
+        <span><i class="sw" style="background:var(--blue);box-shadow:0 0 0 3px rgba(138,180,248,.25)"></i>Generating</span>
+        <span><i class="sw" style="background:var(--blue)"></i>New</span>
+        <span><i class="sw" style="background:var(--green)"></i>Done</span>
+        <span><i class="sw" style="background:var(--red)"></i>Error</span>
+        <span><i class="ln"></i>Fork</span>
+        <span><i class="ln m"></i>Merge</span>
+      </div>
+
+      <div class="float zoom" id="zoomCtl">
+        <button id="zOut" title="Zoom out"><span data-ic="minus"></span></button>
+        <button id="zoomPct" title="Reset to 100%">100%</button>
+        <button id="zIn" title="Zoom in"><span data-ic="plus"></span></button>
+        <i class="sep"></i>
+        <button id="zFit" title="Fit everything"><span data-ic="fit"></span>Fit</button>
+        <button id="zTidy" title="Auto-arrange"><span data-ic="tidy"></span>Tidy</button>
+      </div>
+
+      <div class="float selbar" id="selbar"></div>
+
+      <aside id="inspector">
+        <div class="ins-head">
+          <span class="kind" id="insKind"></span>
+          <div class="title" id="insTitle" title="Double-click to rename"></div>
+          <span id="insChip"></span>
+          <button class="x" id="insClose" title="Close"><span data-ic="close"></span></button>
+        </div>
+        <div class="ins-lineage" id="insLineage"></div>
+        <div class="ins-actions" id="insActions"></div>
+        <div class="ins-gist" id="insGist"></div>
+        <div class="ins-thread" id="insThread"></div>
+        <div class="ins-composer">
+          <div class="cbox"><textarea id="insInput" rows="1" placeholder="Reply in this branch…"></textarea><button class="sendbtn" id="insSend" title="Send"><span data-ic="send"></span></button></div>
+        </div>
+      </aside>
+    </section>
+
+    <!-- ===== CHAT VIEW (Gemini's native chat; extension adds lineage bar, branch panel, "Fork from here") ===== -->
+    <section id="chatView">
+      <div class="chat-main">
+        <div class="crumbs" id="crumbs"></div>
+        <div class="chat-scroll" id="chatScroll"><div class="chat-col" id="chatCol"></div></div>
+        <div class="composer">
+          <div class="cbox"><textarea id="chatInput" rows="1" placeholder="Ask Gemini"></textarea><button class="sendbtn" id="chatSend" title="Send"><span data-ic="send"></span></button></div>
+          <div class="disclaimer">Gemini can make mistakes, so double-check it</div>
+        </div>
+      </div>
+      <aside class="branches" id="branches"></aside>
+    </section>
+  </main>
+</div>
+
+<div class="float" id="toasts"></div>
+
+<dialog id="mergeDlg">
+  <div class="dlg">
+    <div class="dlg-head"><span class="kind merge" data-ic="merge"></span><h3>Merge branches</h3></div>
+    <div class="dlg-sec"><label>Sources</label><div class="msrc" id="mSrc"></div></div>
+    <div class="dlg-sec"><label>How should Gemini combine them?</label>
+      <div class="strats" id="mStrat">
+        <button type="button" data-s="synth"><b>Synthesize</b><span>One answer that keeps the best of each</span></button>
+        <button type="button" data-s="compare"><b>Compare</b><span>Agreements, differences, trade-offs</span></button>
+        <button type="button" data-s="pick"><b>Pick the best</b><span>Recommend one branch and say why</span></button>
+        <button type="button" data-s="custom"><b>Custom</b><span>Write your own instruction</span></button>
+      </div>
+    </div>
+    <div class="dlg-sec"><label for="mInstr">Instruction sent to Gemini</label>
+      <textarea id="mInstr" rows="3"></textarea>
+      <div class="hint"><span data-ic="info"></span>The merge node starts a new Gemini chat that contains each source's conversation, followed by this instruction.</div>
+    </div>
+    <div class="dlg-sec"><label for="mTitle">Node name</label><input id="mTitle"></div>
+    <div class="dlg-foot"><button class="btn ghost" id="mCancel" type="button">Cancel</button><button class="btn primary" id="mGo" type="button"><span data-ic="merge"></span>Create merge node</button></div>
+  </div>
+</dialog>
+
+<script>
+/* ============================================================
+   Gemini Graph — graph view mockup (all data is simulated)
+   ============================================================ */
+const I = {
+  chat:'<svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
+  fork:'<svg viewBox="0 0 24 24"><circle cx="6" cy="5" r="2.2"/><circle cx="18" cy="5" r="2.2"/><circle cx="12" cy="19" r="2.2"/><path d="M6 7.2V9a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3V7.2M12 12v4.8"/></svg>',
+  merge:'<svg viewBox="0 0 24 24"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="12" r="2.2"/><path d="M6 7.2v9.6M6 7.5c0 2.5 2 4.5 4.5 4.5h5.3"/></svg>',
+  open:'<svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-8 8M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
+  reply:'<svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 6 6v5"/></svg>',
+  send:'<svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+  retry:'<svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 21v-5h5"/></svg>',
+  stop:'<svg viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2"/></svg>',
+  trash:'<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>',
+  close:'<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+  plus:'<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+  minus:'<svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg>',
+  fit:'<svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
+  tidy:'<svg viewBox="0 0 24 24"><rect x="3" y="9.5" width="6" height="5" rx="1.5"/><rect x="15" y="3.5" width="6" height="5" rx="1.5"/><rect x="15" y="15.5" width="6" height="5" rx="1.5"/><path d="M9 12h3M12 6v12M12 6h3M12 18h3"/></svg>',
+  graph:'<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2.5"/><circle cx="19" cy="5" r="2.5"/><circle cx="19" cy="19" r="2.5"/><path d="M7.3 11 16.7 6M7.3 13l9.4 5"/></svg>',
+  search:'<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>',
+  menu:'<svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
+  pencil:'<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
+  check:'<svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg>',
+  more:'<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>',
+  copy:'<svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>',
+  thumb:'<svg viewBox="0 0 24 24"><path d="M7 10v10H4V10zM7 10l4-7a2 2 0 0 1 2 2v4h6a2 2 0 0 1 2 2.3l-1.3 7A2 2 0 0 1 17.7 20H7"/></svg>',
+  info:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>',
+  chevron:'<svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>',
+};
+const ic = n => I[n].replace('<svg', '<svg class="i"');
+document.querySelectorAll('[data-ic]').forEach(el => el.innerHTML = ic(el.dataset.ic));
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const clip = (s, n) => s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s;
+const plain = s => s.replace(/\*\*/g, '').replace(/^- /gm, '• ').replace(/\s*\n+\s*/g, ' ');
+const inl = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+const md = t => t.split(/\n\n+/).map(b => {
+  const lines = b.split('\n');
+  if (lines.every(l => l.startsWith('- '))) return '<ul>' + lines.map(l => '<li>' + inl(l.slice(2)) + '</li>').join('') + '</ul>';
+  return '<p>' + inl(b).replace(/\n/g, '<br>') + '</p>';
+}).join('');
+function ago(t){ const s = (Date.now() - t) / 1000; if (s < 50) return 'just now'; if (s < 3600) return Math.round(s/60) + 'm ago'; return Math.round(s/3600) + 'h ago'; }
+
+/* ---------------- state ---------------- */
+const S = { nodes:new Map(), sel:new Set(), view:'graph', chatId:null, tx:0, ty:0, k:1, pick:null, q:'', insId:null, insCtx:false, chatCtx:false };
+let seq = 0;
+const get = id => S.nodes.get(id);
+const all = () => [...S.nodes.values()];
+function mk(o){ const n = Object.assign({ id:'n' + (++seq), title:'New branch', kind:'fork', status:'done', unread:false, messages:[], parents:[], x:0, y:0, gist:'', lastAt:Date.now(), created:seq }, o); S.nodes.set(n.id, n); return n; }
+const childrenOf = id => all().filter(n => n.parents.some(p => p.id === id));
+// A fork carries its first parent's conversation up to the fork point; a merge starts fresh with sources as context.
+function inherited(n){
+  if (n.kind !== 'fork' || !n.parents.length) return [];
+  const { id, at } = n.parents[0], p = get(id);
+  if (!p) return [];
+  return [...inherited(p), ...p.messages.slice(0, at).map((m, i) => ({ ...m, from:p.id, idx:i }))];
+}
+const transcript = n => [...inherited(n), ...n.messages.map((m, i) => ({ ...m, from:n.id, idx:i }))];
+const turns = n => transcript(n).filter(m => m.role === 'user').length;
+function lineage(n){ const chain = []; let c = n; while (c){ chain.unshift(c); c = c.kind === 'fork' ? get(c.parents[0]?.id) : null; } return chain; }
+const isFocused = n => (S.view === 'graph' && S.sel.size === 1 && S.sel.has(n.id)) || (S.view === 'chat' && S.chatId === n.id);
+const matches = (n, q) => (n.title + ' ' + n.gist + ' ' + n.messages.map(m => m.text).join(' ')).toLowerCase().includes(q.toLowerCase());
+const autoTitle = t => { const w = t.replace(/[^\p{L}\p{N}\s'?-]/gu, '').split(/\s+/).filter(Boolean).slice(0, 5).join(' '); const s = clip(w, 30); return s.charAt(0).toUpperCase() + s.slice(1); };
+
+/* ---------------- simulated Gemini ---------------- */
+const POOL = [
+  "Fushimi Inari is best before 8am, when the upper gates are nearly empty.",
+  "A 7-day JR Pass now costs about ¥50,000, so it only pays off with long round trips such as Tokyo–Hiroshima.",
+  "Nishiki and Kuromon markets cover most of a street-food bucket list in two afternoons.",
+  "The Hakone loop (Tozan train, ropeway, Lake Ashi cruise) fits in one day with an overnight onsen stay.",
+  "Cherry-blossom forecasts firm up in early March, so keep one flexible day in Kyoto for peak bloom.",
+  "Business hotels like Dormy Inn include a public bath and late-night ramen, which is great value.",
+  "Popular kaiseki restaurants open bookings exactly 30 days ahead, so set reminders.",
+  "Nara works as a half-day trip from Kyoto; go mid-morning after school groups thin out.",
+  "A Suica card on your phone covers trains, buses and most convenience-store purchases.",
+  "Kanazawa's Kenroku-en garden and 21st Century Museum make a strong one-night stop between Tokyo and Kyoto.",
+  "Shinkansen Hikari trains are slightly slower but cost the same as Nozomi without a pass and have more unreserved cars.",
+  "Depachika food halls sell excellent bento at 30–50% off in the last hour before closing.",
+];
+function hash(s){ let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; }
+function fakeReply(prompt){
+  const h = hash(prompt), picks = [];
+  for (let k = 0; picks.length < 3; k++){ const s = POOL[(h + k * 5) % POOL.length]; if (!picks.includes(s)) picks.push(s); }
+  const text = `Good direction. Here's how "${clip(prompt.replace(/[?.!]+$/, ''), 70)}" changes the plan:\n\n- ${picks.join('\n- ')}\n\nWant me to turn this into a day-by-day table?`;
+  return { text, gist: clip(picks[0] + ' ' + picks[1], 150) };
+}
+function fakeMergeReply(ps, strat){
+  const names = ps.map(p => p.title);
+  const lead = strat === 'compare' ? `${names.join(' vs ')}: they agree on the core route but differ on cost and pacing.`
+    : strat === 'pick' ? `Best pick: “${names[0]}”, which covers the most ground with the fewest compromises.`
+    : `Combined plan from ${names.join(' + ')}: one route that keeps the strongest idea from each.`;
+  const text = lead + '\n\n' + ps.map(p => `- **From ${p.title}:** ${clip(p.gist || '(no reply yet)', 120)}`).join('\n') + '\n\nWhere they conflicted I favored the cheaper option. Want a day-by-day table?';
+  return { text, gist: clip(lead, 150) };
+}
+function stream(n, text, gist, speed = 55){
+  clearInterval(n._t);
+  n.status = 'generating'; n.partial = ''; n.startedAt = Date.now(); n.error = null; n.pending = { text, gist };
+  const words = text.split(/(\s+)/); let i = 0;
+  n._t = setInterval(() => {
+    i += 2; n.partial = words.slice(0, i).join('');
+    if (i >= words.length){
+      clearInterval(n._t); n._t = null; n.pending = null;
+      n.messages.push({ role:'model', text }); n.partial = ''; n.status = 'done'; n.gist = gist; n.lastAt = Date.now();
+      n.unread = !isFocused(n);
+      if (n.unread) toast(`<b>${esc(clip(n.title, 32))}</b> finished`, 'View', () => focusNode(n.id));
+      renderAll(); return;
+    }
+    tick(n);
+  }, speed);
+}
+function send(n, text){
+  text = text.trim(); if (!text || n.status === 'generating') return;
+  if (n.status === 'draft' && /^(New branch|New chat)$/.test(n.title)) n.title = autoTitle(text);
+  n.messages.push({ role:'user', text }); n.lastAt = Date.now();
+  const r = fakeReply(text); stream(n, r.text, r.gist);
+  renderAll();
+}
+function retry(n){
+  const last = n.messages[n.messages.length - 1];
+  if (!last || last.role !== 'user') return;
+  const r = n.kind === 'merge' && n.messages.length === 1 ? fakeMergeReply(n.parents.map(p => get(p.id)).filter(Boolean), 'synth') : fakeReply(last.text);
+  stream(n, r.text, r.gist); renderAll();
+}
+function stopGen(n){
+  clearInterval(n._t); n._t = null; n.pending = null;
+  const t = (n.partial || '').trim();
+  n.messages.push({ role:'model', text: (t || '(no output)') + ' …\n\n_(stopped)_' });
+  n.gist = 'Stopped early: ' + clip(plain(t) || 'no output', 120); n.status = 'done'; n.partial = ''; n.lastAt = Date.now();
+  renderAll();
+}
+
+/* ---------------- seed data ---------------- */
+(function seed(){
+  const now = Date.now(), min = 60000;
+  const root = mk({ title:'Japan trip: kickoff', kind:'root', lastAt: now - 42*min, messages:[
+    { role:'user', text:'Help me plan a 10-day trip to Japan in late March. First time there. We love food, temples and a bit of nature.' },
+    { role:'model', text:"Late March is peak cherry-blossom season, so book hotels early. A balanced first-timer route:\n\n- **Tokyo (4 nights):** Asakusa, Shibuya, Meiji Shrine, a day trip to Nikko\n- **Hakone (1 night):** onsen ryokan with Mt. Fuji views\n- **Kyoto (3 nights):** Fushimi Inari at dawn, Arashiyama, Gion in the evening\n- **Osaka (2 nights):** Dotonbori street food, Nara as a half-day trip\n\nTravel between cities by Shinkansen; it's fast and runs on time." },
+    { role:'user', text:'What would a realistic total budget be for two people?' },
+    { role:'model', text:"Plan on roughly **$4,200–5,500 for two**, excluding international flights:\n\n- Hotels: $150–220/night in cities, about $400 for the ryokan night\n- Rail: about $650 for two (Shinkansen legs plus local passes)\n- Food: $90–140/day for two\n- Sights and extras: about $400\n\nSakura season pushes hotel prices up 20–30%, so booking now matters more than usual." },
+  ], gist:'10-day route: Tokyo 4 → Hakone 1 → Kyoto 3 → Osaka 2. About $4.2–5.5k for two before flights; book early for sakura season.' });
+
+  const budget = mk({ title:'Budget version', parents:[{ id:root.id, at:4 }], lastAt: now - 25*min, messages:[
+    { role:'user', text:'Rework this to keep the total under $3,000 for two.' },
+    { role:'model', text:"Doable. This version lands around **$2,850 for two**:\n\n- Swap hotels for business hotels like Dormy Inn ($80–110/night)\n- Skip the nationwide JR Pass; buy single Shinkansen tickets plus a Kansai area pass\n- Replace the Hakone ryokan with a day trip and one more night in Tokyo\n- Eat lunch sets and depachika dinners: excellent and half the price\n\nThe trade-off is less onsen time and slightly longer travel days." },
+    { role:'user', text:'Which of the Kyoto temples are free?' },
+    { role:'model', text:"Several of the best are free or nearly free:\n\n- **Fushimi Inari:** free, open 24 hours\n- **Nanzen-ji grounds** and its aqueduct: free (inner gardens extra)\n- **Yasaka Shrine:** free, lovely lit up at night\n- **Heian Shrine:** free except the garden\n\nThat alone saves about $60 for two over three days." },
+  ], gist:'Under $3k for two: business hotels, single Shinkansen tickets, no ryokan night. Most Kyoto highlights, like Fushimi Inari, are free.' });
+
+  const lux = mk({ title:'Luxury ryokans', parents:[{ id:root.id, at:2 }], lastAt: now, messages:[
+    { role:'user', text:'Make it a splurge: two nights in a high-end ryokan and the best kaiseki dinners.' },
+  ]});
+
+  const hok = mk({ title:'Add Hokkaido?', parents:[{ id:root.id, at:2 }], unread:true, lastAt: now - 6*min, messages:[
+    { role:'user', text:'Should we add Hokkaido for a few days?' },
+    { role:'model', text:"For a 10-day trip, I wouldn't. Hokkaido costs most of a travel day each way, and in late March it's still snowy rather than blossoming.\n\nA better use of those days:\n\n- Swap Hakone for **Kanazawa** (1 night): Kenroku-en garden, the samurai district and excellent seafood\n- Or add a night in **Takayama** for old-town streets and Hida beef\n\nSave Hokkaido for a winter or summer trip of its own." },
+  ], gist:"Skip Hokkaido on a 10-day trip: it costs two travel days and it's still winter there. Swap Hakone for Kanazawa instead." });
+
+  const food = mk({ title:'Food-first itinerary', parents:[{ id:budget.id, at:2 }], status:'error', error:'The connection dropped while Gemini was responding.', lastAt: now - 12*min, messages:[
+    { role:'user', text:'Turn the budget plan into a food-first itinerary with one must-eat per day.' },
+  ]});
+
+  const final = mk({ title:'Final itinerary v1', kind:'merge', parents:[{ id:budget.id, at:4 }, { id:hok.id, at:2 }], lastAt: now - 3*min, messages:[
+    { role:'user', merge:true, text:'Combine the branches below into one coherent answer. Keep the strongest ideas from each and resolve conflicts explicitly.' },
+    { role:'model', text:"Here's one plan that keeps the budget ceiling and adopts the Kanazawa swap. **Total: about $2,900 for two.**\n\n- **Tokyo (4 nights):** business hotel in Asakusa; free sights first\n- **Kanazawa (1 night):** replaces Hakone; one splurge onsen dinner here\n- **Kyoto (3 nights):** free temples, Fushimi Inari at dawn\n- **Osaka (2 nights):** street food, half-day in Nara\n\nConflict resolved: the Hokkaido branch wanted a ryokan night, the budget branch removed it. I kept one onsen dinner instead of a full night." },
+  ], gist:'Final: 10 days, about $2.9k for two. Tokyo 4 → Kanazawa 1 → Kyoto 3 → Osaka 2, with business hotels plus one splurge onsen dinner.' });
+
+  S.chatId = root.id;
+  S._lux = lux;
+})();
+
+/* ---------------- graph rendering ---------------- */
+const vp = $('#viewport'), world = $('#world'), nodesLayer = $('#nodes'), edgeG = $('#edgeG'), labelsLayer = $('#labels'), tempEdge = $('#tempEdge');
+const els = new Map();
+
+function ensureEl(n){
+  let el = els.get(n.id);
+  if (el) return el;
+  el = document.createElement('div');
+  el.className = 'node'; el.dataset.id = n.id;
+  el.innerHTML = `
+    <div class="port in"></div><div class="port out" title="Drag onto another node to merge"></div>
+    <div class="node-head"><span class="kind ${n.kind}">${ic(n.kind === 'merge' ? 'merge' : n.kind === 'root' ? 'chat' : 'fork')}</span><div class="title" spellcheck="false" title="Double-click to rename"></div></div>
+    <div class="node-meta"><span class="chip-slot"></span><span class="mt"></span></div>
+    <div class="node-body"></div>
+    <div class="node-quick"><input aria-label="Prompt"><button class="qsend" title="Send">${ic('send')}</button></div>
+    <div class="node-foot"></div>`;
+  nodesLayer.appendChild(el); els.set(n.id, el);
+  return el;
+}
+function chipHTML(n){
+  if (n.status === 'generating') return `<span class="chip generating"><span class="spin"></span>Generating · ${Math.max(1, Math.round((Date.now() - n.startedAt) / 1000))}s</span>`;
+  if (n.status === 'error') return `<span class="chip error"><span class="dot"></span>Error</span>`;
+  if (n.status === 'draft') return `<span class="chip"><span class="dot"></span>Draft</span>`;
+  if (n.unread) return `<span class="chip new"><span class="dot"></span>New</span>`;
+  return `<span class="chip done">${ic('check')}Done</span>`;
+}
+function metaText(n){
+  const t = turns(n), parts = [];
+  if (n.kind === 'root') parts.push('Root');
+  else if (n.kind === 'merge') parts.push('Merge of ' + n.parents.length);
+  parts.push(t + (t === 1 ? ' turn' : ' turns'));
+  parts.push(n.status === 'generating' ? 'now' : ago(n.lastAt));
+  return parts.join(' · ');
+}
+function bodyOf(n){
+  if (n.status === 'draft') return ['muted', 'Waiting for the first prompt. Type below to start this branch.'];
+  if (n.status === 'generating'){
+    const t = plain(n.partial || '');
+    return ['', t ? esc(t.length > 210 ? '…' + t.slice(-210) : t) + '<span class="cursor"></span>' : '<span class="shimmer">Thinking…</span>'];
+  }
+  if (n.status === 'error') return ['err', '<b>Gemini stopped before finishing.</b> ' + esc(n.error || '')];
+  return ['', esc(n.gist || '(no reply yet)')];
+}
+function footHTML(n){
+  const b = (act, icon, label, cls = '') => `<button data-act="${act}" class="${cls}">${ic(icon)}${label}</button>`;
+  if (n.status === 'generating') return b('stop', 'stop', 'Stop') + b('open', 'open', 'Open', 'push');
+  if (n.status === 'error') return b('retry', 'retry', 'Retry') + b('fork', 'fork', 'Fork') + b('open', 'open', 'Open', 'push');
+  if (n.status === 'draft') return b('discard', 'trash', 'Discard') + b('open', 'open', 'Open', 'push');
+  return b('reply', 'reply', 'Reply') + b('fork', 'fork', 'Fork') + b('open', 'open', 'Open', 'push');
+}
+function updateNode(n){
+  const el = ensureEl(n), c = el.classList;
+  el.style.left = n.x + 'px'; el.style.top = n.y + 'px';
+  c.toggle('sel', S.sel.has(n.id));
+  c.toggle('merge', n.kind === 'merge');
+  c.toggle('generating', n.status === 'generating');
+  c.toggle('err', n.status === 'error');
+  c.toggle('quick', (!!el._quick && n.status !== 'generating') || n.status === 'draft');
+  c.toggle('dim', !!S.q && !matches(n, S.q));
+  const t = el.querySelector('.title'); if (!t.isContentEditable) t.textContent = n.title;
+  el.querySelector('.chip-slot').innerHTML = chipHTML(n);
+  el.querySelector('.node-meta .mt').textContent = metaText(n);
+  const [cls, html] = bodyOf(n), body = el.querySelector('.node-body');
+  body.className = 'node-body ' + cls; body.innerHTML = `<div class="clamp">${html}</div>`;
+  if (el._st !== n.status){ el._st = n.status; el.querySelector('.node-foot').innerHTML = footHTML(n); }
+  el.querySelector('.node-quick input').placeholder = n.status === 'draft' ? 'What should this branch explore?' : 'Reply in this branch…';
+}
+function renderEdges(){
+  let paths = '', labels = '';
+  for (const n of S.nodes.values()){
+    const eb = els.get(n.id); if (!eb) continue;
+    for (const p of n.parents){
+      const a = get(p.id), ea = els.get(p.id); if (!a || !ea) continue;
+      const x1 = a.x + ea.offsetWidth, y1 = a.y + ea.offsetHeight / 2, x2 = n.x - 2, y2 = n.y + eb.offsetHeight / 2;
+      const dx = Math.max(50, Math.abs(x2 - x1) / 2);
+      const hi = S.sel.has(n.id) || S.sel.has(a.id), m = n.kind === 'merge';
+      paths += `<path class="edge ${m ? 'merge' : 'fork'}${hi ? ' hi' : ''}" d="M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}" marker-end="url(#ah${m ? 'm' : ''}${hi ? 'h' : ''})"/>`;
+      if (!m){
+        const first = n.messages.find(x => x.role === 'user');
+        let at = '';
+        if (p.at < a.messages.length){
+          const cut = inherited(a).length + p.at;
+          at = `<span class="at">after turn ${transcript(a).slice(0, cut).filter(x => x.role === 'user').length} · </span>`;
+        }
+        const txt = first ? esc(clip(first.text, 34)) : '<i>new branch</i>';
+        labels += `<div class="elabel${hi ? ' hi' : ''}" style="left:${(x1 + x2) / 2}px;top:${(y1 + y2) / 2}px">${at}${txt}</div>`;
+      }
+    }
+  }
+  edgeG.innerHTML = paths; labelsLayer.innerHTML = labels;
+}
+function renderAll(){
+  for (const [id, el] of els) if (!S.nodes.has(id)){ el.remove(); els.delete(id); }
+  for (const n of S.nodes.values()) updateNode(n);
+  renderEdges(); renderInspector(); renderSelbar(); renderChat();
+  const gen = all().filter(n => n.status === 'generating').length;
+  $('#gCount').textContent = `${S.nodes.size} nodes${gen ? ' · ' + gen + ' generating' : ''}`;
+  $('#empty').classList.toggle('on', S.nodes.size === 0);
+  vp.classList.toggle('picking', !!S.pick);
+}
+// Lightweight refresh while a node streams.
+function tick(n){
+  updateNode(n); renderEdges();
+  if (S.insId === n.id) renderInsThread(n);
+  if (S.view === 'chat' && S.chatId === n.id){ renderChatThread(n); $('#crumbChip').innerHTML = chipHTML(n); }
+}
+
+/* ---------------- view transform ---------------- */
+function applyView(){
+  world.style.transform = `translate(${S.tx}px,${S.ty}px) scale(${S.k})`;
+  const g = 22 * S.k; vp.style.backgroundSize = `${g}px ${g}px`; vp.style.backgroundPosition = `${S.tx}px ${S.ty}px`;
+  $('#zoomPct').textContent = Math.round(S.k * 100) + '%';
+}
+function toWorld(cx, cy){ const r = vp.getBoundingClientRect(); return { x:(cx - r.left - S.tx) / S.k, y:(cy - r.top - S.ty) / S.k }; }
+function zoomAt(cx, cy, f){
+  const r = vp.getBoundingClientRect(), k = Math.min(2, Math.max(.25, S.k * f)), px = cx - r.left, py = cy - r.top;
+  S.tx = px - (px - S.tx) * (k / S.k); S.ty = py - (py - S.ty) * (k / S.k); S.k = k; applyView();
+}
+let viewAnim = 0;
+function animateView(tx, ty, k, ms = 320){
+  const from = { tx:S.tx, ty:S.ty, k:S.k }, t0 = performance.now(), id = ++viewAnim;
+  const step = now => {
+    if (id !== viewAnim) return;
+    const t = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - t, 3);
+    S.tx = from.tx + (tx - from.tx) * e; S.ty = from.ty + (ty - from.ty) * e; S.k = from.k + (k - from.k) * e; applyView();
+    if (t < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+const usableWidth = () => vp.clientWidth - ($('#inspector').classList.contains('open') ? 410 : 0);
+function fit(animate = true){
+  const ns = all(); if (!ns.length) return;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  ns.forEach(n => { const el = els.get(n.id); x0 = Math.min(x0, n.x); y0 = Math.min(y0, n.y); x1 = Math.max(x1, n.x + el.offsetWidth); y1 = Math.max(y1, n.y + el.offsetHeight); });
+  const L = $('#guide') ? 290 : 0, W = usableWidth() - L, H = vp.clientHeight, pad = 40;
+  const k = Math.min(1, Math.max(.3, Math.min((W - pad * 2) / (x1 - x0), (H - pad * 2) / (y1 - y0))));
+  const tx = L + (W - (x1 - x0) * k) / 2 - x0 * k, ty = (H - (y1 - y0) * k) / 2 - y0 * k;
+  animate ? animateView(tx, ty, k) : (S.tx = tx, S.ty = ty, S.k = k, applyView());
+}
+function ensureVisible(n){
+  const el = els.get(n.id); if (!el) return;
+  const W = usableWidth(), H = vp.clientHeight;
+  const sx = n.x * S.k + S.tx, sy = n.y * S.k + S.ty, w = el.offsetWidth * S.k, h = el.offsetHeight * S.k;
+  if (sx > 40 && sy > 40 && sx + w < W - 40 && sy + h < H - 40) return;
+  animateView(W / 2 - (n.x + el.offsetWidth / 2) * S.k, H / 2 - (n.y + el.offsetHeight / 2) * S.k, S.k);
+}
+
+/* ---------------- layout ---------------- */
+function freeSpot(x, y, skipId){
+  for (let guard = 0; guard < 40; guard++){
+    const hit = all().find(o => o.id !== skipId && Math.abs(o.x - x) < 260 && y < o.y + (els.get(o.id)?.offsetHeight || 200) + 30 && o.y < y + 200);
+    if (!hit) return { x, y };
+    y = hit.y + (els.get(hit.id)?.offsetHeight || 200) + 40;
+  }
+  return { x, y };
+}
+function tidy(animate = true){
+  const ns = all().sort((a, b) => a.created - b.created), depth = new Map();
+  const d = n => { if (depth.has(n.id)) return depth.get(n.id); depth.set(n.id, 0); const v = n.parents.length ? Math.max(0, ...n.parents.map(p => get(p.id) ? d(get(p.id)) + 1 : 0)) : 0; depth.set(n.id, v); return v; };
+  ns.forEach(d);
+  const cols = []; ns.forEach(n => (cols[depth.get(n.id)] ??= []).push(n));
+  const target = new Map();
+  cols.forEach((col, i) => {
+    if (!col) return;
+    col.forEach(n => { const ps = n.parents.map(p => target.get(p.id)).filter(Boolean); n._want = ps.length ? ps.reduce((s, p) => s + p.y + p.h / 2, 0) / ps.length : 0; });
+    col.sort((a, b) => a._want - b._want || a.created - b.created);
+    let cur = -Infinity; const placed = [];
+    col.forEach(n => { const h = els.get(n.id)?.offsetHeight || 200; const y = Math.max(n._want - h / 2, cur); placed.push({ n, y, h }); cur = y + h + 44; });
+    const shift = placed.reduce((s, p) => s + (p.n._want - (p.y + p.h / 2)), 0) / placed.length;
+    placed.forEach(p => target.set(p.n.id, { x: i * 400, y: p.y + shift, h: p.h }));
+  });
+  if (!animate){ target.forEach((t, id) => { const n = get(id); n.x = t.x; n.y = t.y; }); renderAll(); return; }
+  const from = new Map(ns.map(n => [n.id, { x:n.x, y:n.y }])), t0 = performance.now();
+  const step = now => {
+    const t = Math.min(1, (now - t0) / 380), e = 1 - Math.pow(1 - t, 3);
+    target.forEach((tg, id) => { const n = get(id), f = from.get(id); if (!n || !f) return; n.x = f.x + (tg.x - f.x) * e; n.y = f.y + (tg.y - f.y) * e; const el = els.get(id); el.style.left = n.x + 'px'; el.style.top = n.y + 'px'; });
+    renderEdges();
+    if (t < 1) requestAnimationFrame(step); else fit();
+  };
+  requestAnimationFrame(step);
+}
+
+/* ---------------- actions ---------------- */
+function select(ids){ S.sel = new Set(ids); if (S.sel.size === 1){ const n = get(ids[0]); n.unread = false; S.chatId = n.id; } }
+function focusNode(id){
+  const n = get(id); if (!n) return;
+  if (S.view === 'chat') return openChat(id);
+  select([id]); renderAll(); ensureVisible(n);
+}
+function forkNode(p, at = p.messages.length){
+  if (p.status === 'draft') return toast('Send a first prompt before forking this node');
+  const kids = childrenOf(p.id);
+  const ys = kids.map(k => k.y + (els.get(k.id)?.offsetHeight || 200) + 40);
+  const pos = freeSpot(p.x + 400, kids.length ? Math.max(...ys) : p.y);
+  const n = mk({ title:'New branch', status:'draft', parents:[{ id:p.id, at }], ...pos });
+  select([n.id]); renderAll(); ensureVisible(n);
+  if (S.view === 'chat') { renderChat(); setTimeout(() => $('#chatInput').focus(), 30); }
+  else setTimeout(() => els.get(n.id)?.querySelector('.node-quick input')?.focus(), 40);
+  return n;
+}
+function newRoot(){
+  const ns = all();
+  const pos = ns.length ? freeSpot(Math.min(...ns.map(n => n.x)), Math.max(...ns.map(n => n.y + (els.get(n.id)?.offsetHeight || 200))) + 60) : { x:0, y:0 };
+  const n = mk({ title:'New chat', kind:'root', status:'draft', ...pos });
+  if (S.view === 'chat') { S.chatId = n.id; select([n.id]); renderAll(); $('#chatInput').focus(); return; }
+  select([n.id]); renderAll(); ensureVisible(n);
+  setTimeout(() => els.get(n.id)?.querySelector('.node-quick input')?.focus(), 40);
+}
+function deleteNodes(ids){
+  const del = new Set(ids); let grew = true;
+  while (grew){ grew = false; for (const n of S.nodes.values()) if (!del.has(n.id) && n.parents.some(p => del.has(p.id))){ del.add(n.id); grew = true; } }
+  const removed = [...del].map(get).filter(Boolean);
+  removed.forEach(n => { if (n._t){ clearInterval(n._t); n._t = null; } S.nodes.delete(n.id); S.sel.delete(n.id); });
+  if (del.has(S.chatId)) S.chatId = all()[0]?.id || null;
+  if (del.has(S.pick)) S.pick = null;
+  renderAll();
+  const extra = removed.length - ids.length;
+  toast(`Deleted ${removed.length} node${removed.length > 1 ? 's' : ''}${extra > 0 ? ` (including ${extra} downstream)` : ''}`, 'Undo', () => {
+    removed.forEach(n => { S.nodes.set(n.id, n); if (n.status === 'generating' && n.pending) stream(n, n.pending.text, n.pending.gist); });
+    renderAll();
+  });
+}
+function startPick(id){ S.pick = id; select([id]); renderAll(); }
+function startRename(el, n){
+  if (!el || el.isContentEditable) return;
+  const old = n.title;
+  el.contentEditable = 'true'; el.focus(); getSelection().selectAllChildren(el);
+  const done = commit => {
+    el.removeEventListener('keydown', kd); el.removeEventListener('blur', bl);
+    el.contentEditable = 'false';
+    n.title = commit ? (el.textContent.trim() || old) : old;
+    el.textContent = n.title;
+    renderAll();
+  };
+  const kd = e => { e.stopPropagation(); if (e.key === 'Enter'){ e.preventDefault(); done(true); } else if (e.key === 'Escape'){ e.preventDefault(); done(false); } };
+  const bl = () => done(true);
+  el.addEventListener('keydown', kd); el.addEventListener('blur', bl);
+}
+
+/* ---------------- canvas interactions ---------------- */
+let drag = null;
+vp.addEventListener('pointerdown', e => {
+  if (e.button !== 0) return;
+  const port = e.target.closest('.port.out'), nel = e.target.closest('.node');
+  if (port && nel){ e.preventDefault(); drag = { type:'link', from:nel.dataset.id }; return; }
+  if (nel){
+    if (e.target.closest('button,input,textarea') || e.target.isContentEditable) return;
+    const id = nel.dataset.id;
+    const ids = S.sel.has(id) && S.sel.size > 1 ? [...S.sel] : [id];
+    drag = { type:'node', id, sx:e.clientX, sy:e.clientY, moved:false, add:e.shiftKey || e.metaKey || e.ctrlKey, orig:ids.map(i => ({ id:i, x:get(i).x, y:get(i).y })) };
+    return;
+  }
+  viewAnim++;
+  drag = { type:'pan', sx:e.clientX, sy:e.clientY, tx:S.tx, ty:S.ty, moved:false };
+  vp.classList.add('panning');
+});
+window.addEventListener('pointermove', e => {
+  if (!drag) return;
+  if (drag.type === 'pan'){
+    const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+    if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
+    S.tx = drag.tx + dx; S.ty = drag.ty + dy; applyView();
+  } else if (drag.type === 'node'){
+    const dx = (e.clientX - drag.sx) / S.k, dy = (e.clientY - drag.sy) / S.k;
+    if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 4 / S.k) return;
+    drag.moved = true;
+    drag.orig.forEach(o => { const n = get(o.id); n.x = o.x + dx; n.y = o.y + dy; const el = els.get(o.id); el.style.left = n.x + 'px'; el.style.top = n.y + 'px'; el.classList.add('dragging'); });
+    renderEdges();
+  } else if (drag.type === 'link'){
+    const a = get(drag.from), ea = els.get(a.id), p = toWorld(e.clientX, e.clientY);
+    const x1 = a.x + ea.offsetWidth, y1 = a.y + ea.offsetHeight / 2, dx = Math.max(40, Math.abs(p.x - x1) / 2);
+    tempEdge.setAttribute('d', `M${x1},${y1} C${x1 + dx},${y1} ${p.x - dx},${p.y} ${p.x},${p.y}`);
+    document.querySelectorAll('.node.drop-target').forEach(x => x.classList.remove('drop-target'));
+    const t = document.elementFromPoint(e.clientX, e.clientY)?.closest('.node');
+    if (t && t.dataset.id !== drag.from) t.classList.add('drop-target');
+  }
+});
+window.addEventListener('pointerup', e => {
+  if (!drag) return;
+  const d = drag; drag = null; vp.classList.remove('panning');
+  if (d.type === 'pan'){ if (!d.moved && !S.pick && S.sel.size){ S.sel.clear(); renderAll(); } }
+  else if (d.type === 'node'){
+    document.querySelectorAll('.node.dragging').forEach(x => x.classList.remove('dragging'));
+    if (!d.moved) clickNode(d.id, d.add);
+  } else if (d.type === 'link'){
+    tempEdge.setAttribute('d', '');
+    document.querySelectorAll('.node.drop-target').forEach(x => x.classList.remove('drop-target'));
+    const t = document.elementFromPoint(e.clientX, e.clientY)?.closest('.node');
+    if (t && t.dataset.id !== d.from) openMerge([d.from, t.dataset.id]);
+  }
+});
+function clickNode(id, add){
+  if (S.pick){ if (id !== S.pick) S.sel.has(id) ? S.sel.delete(id) : S.sel.add(id); }
+  else if (add){ S.sel.has(id) ? S.sel.delete(id) : S.sel.add(id); if (S.sel.size === 1) select([...S.sel]); }
+  else select([id]);
+  renderAll();
+}
+vp.addEventListener('wheel', e => {
+  e.preventDefault(); viewAnim++;
+  if (e.ctrlKey || e.metaKey) zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * (e.ctrlKey && !e.metaKey && Math.abs(e.deltaY) < 50 ? .012 : .002)));
+  else { S.tx -= e.deltaX; S.ty -= e.deltaY; applyView(); }
+}, { passive:false });
+nodesLayer.addEventListener('click', e => {
+  const b = e.target.closest('button'), nel = e.target.closest('.node');
+  if (!b || !nel) return;
+  const n = get(nel.dataset.id);
+  if (b.classList.contains('qsend')) return submitQuick(n, nel);
+  const acts = {
+    reply: () => { nel._quick = !nel._quick; updateNode(n); renderEdges(); if (nel._quick) nel.querySelector('.node-quick input').focus(); },
+    fork: () => forkNode(n), open: () => openChat(n.id), retry: () => retry(n), stop: () => stopGen(n), discard: () => deleteNodes([n.id]),
+  };
+  acts[b.dataset.act]?.();
+});
+function submitQuick(n, nel){
+  const inp = nel.querySelector('.node-quick input'), v = inp.value.trim();
+  if (!v) return;
+  inp.value = ''; nel._quick = false; send(n, v);
+}
+nodesLayer.addEventListener('keydown', e => {
+  if (!e.target.matches('.node-quick input')) return;
+  const nel = e.target.closest('.node'), n = get(nel.dataset.id);
+  if (e.key === 'Enter') submitQuick(n, nel);
+  if (e.key === 'Escape'){ nel._quick = false; e.target.blur(); updateNode(n); renderEdges(); }
+});
+nodesLayer.addEventListener('dblclick', e => {
+  const nel = e.target.closest('.node'); if (!nel) return;
+  const n = get(nel.dataset.id);
+  if (e.target.closest('.title')) startRename(e.target.closest('.title'), n);
+  else if (e.target.closest('.node-body,.node-meta')) openChat(n.id);
+});
+
+/* ---------------- inspector ---------------- */
+const ins = $('#inspector');
+function renderInspector(){
+  const open = S.view === 'graph' && S.sel.size === 1 && !S.pick;
+  ins.classList.toggle('open', open); $('#zoomCtl').classList.toggle('shift', open);
+  if (!open){ S.insId = null; return; }
+  const n = get([...S.sel][0]);
+  if (S.insId !== n.id){ S.insId = n.id; $('#insInput').value = ''; S.insCtx = false; S._insScrollBottom = true; }
+  $('#insKind').className = 'kind ' + n.kind;
+  $('#insKind').innerHTML = ic(n.kind === 'merge' ? 'merge' : n.kind === 'root' ? 'chat' : 'fork');
+  const t = $('#insTitle'); if (!t.isContentEditable) t.textContent = n.title;
+  $('#insChip').innerHTML = chipHTML(n);
+  let lin = '';
+  if (n.kind === 'merge') lin = 'Merges ' + n.parents.map(p => get(p.id)).filter(Boolean).map(p => `<button data-goto="${p.id}">${esc(clip(p.title, 22))}</button>`).join(' + ');
+  else { const ch = lineage(n); lin = ch.length > 1 ? ch.slice(0, -1).map(c => `<button data-goto="${c.id}">${esc(clip(c.title, 20))}</button>`).join(ic('chevron')) + ic('chevron') + '<span>this node</span>' : 'Root of this graph'; }
+  $('#insLineage').innerHTML = lin;
+  const dis = n.status === 'draft' ? 'disabled' : '';
+  $('#insActions').innerHTML = `
+    <button class="btn sm" data-ia="open">${ic('open')}Open chat</button>
+    <button class="btn sm" data-ia="fork" ${dis}>${ic('fork')}Fork</button>
+    <button class="btn sm" data-ia="merge" ${dis}>${ic('merge')}Merge…</button>
+    <button class="btn sm ghost danger" data-ia="del" title="Delete node and everything downstream">${ic('trash')}</button>`;
+  const g = $('#insGist');
+  g.style.display = n.status === 'done' && n.gist ? '' : 'none';
+  g.innerHTML = `<span class="lbl">Gist of latest reply</span>${esc(n.gist || '')}`;
+  renderInsThread(n);
+  const inp = $('#insInput');
+  inp.disabled = n.status === 'generating';
+  inp.placeholder = n.status === 'draft' ? 'What should this branch explore?' : n.status === 'generating' ? 'Gemini is responding…' : 'Reply in this branch…';
+}
+function renderInsThread(n){
+  const box = $('#insThread');
+  const atBottom = S._insScrollBottom || box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+  box.innerHTML = threadHTML(n, 'ins');
+  if (atBottom){ box.scrollTop = box.scrollHeight; S._insScrollBottom = false; }
+}
+function threadHTML(n, mode){
+  const inh = inherited(n), open = mode === 'chat' ? S.chatCtx : S.insCtx;
+  let h = '';
+  if (n.kind === 'merge'){
+    h += `<div class="ctx merge">${ic('merge')}<div><b>Context from ${n.parents.length} branches</b>
+      <div class="srcs">${n.parents.map(p => { const s = get(p.id); return s ? `<button class="srclink" data-goto="${s.id}">${esc(s.title)} <small>${transcript(s).slice(0, inherited(s).length + p.at).length} msgs</small></button>` : ''; }).join('')}</div></div></div>`;
+  }
+  if (inh.length){
+    const from = get(n.parents[0].id);
+    h += `<button class="ctx${open ? ' open' : ''}" data-ctx>${ic('chevron')}<span><b>${inh.length} messages</b> carried over from <i>${esc(from.title)}</i>${open ? '' : '. Click to show.'}</span></button>`;
+    if (open) h += `<div class="inh">${inh.map(m => msgHTML(m, mode)).join('')}</div>`;
+  }
+  h += n.messages.map((m, i) => msgHTML({ ...m, from:n.id, idx:i }, mode)).join('');
+  if (n.status === 'generating') h += msgHTML({ role:'model', text:n.partial || '', partial:true }, mode);
+  if (n.status === 'error') h += `<div class="msg-err">${ic('info')}<span>Gemini stopped before finishing. ${esc(n.error || '')}</span><button class="btn sm ghost" data-retry="${n.id}">${ic('retry')}Retry</button></div>`;
+  if (n.status === 'draft') h += `<div class="draft-hint">${inh.length ? 'This branch starts here, with the conversation above as context.' : 'A fresh chat.'} Ask something to take it in a new direction.</div>`;
+  return h;
+}
+function msgHTML(m, mode){
+  if (m.role === 'user') return `<div class="msg user${m.merge ? ' mergep' : ''}"><div class="bubble">${m.merge ? `<div class="mtag">${ic('merge')}Merge instruction</div>` : ''}${esc(m.text)}</div></div>`;
+  const body = m.partial ? (m.text ? md(m.text).replace(/<\/(p|ul)>$/, '<span class="cursor"></span></$1>') : '<p><span class="shimmer">Thinking…</span></p>') : md(m.text.replace(/_\((stopped)\)_/, '($1)'));
+  const tools = m.partial ? '' : `<div class="mtools">${mode === 'chat' ? `<button class="t" title="Good response">${ic('thumb')}</button><button class="t" title="Copy">${ic('copy')}</button><button class="t" title="More">${ic('more')}</button>` : ''}<button class="forkhere" data-fork="${m.from}" data-at="${m.idx + 1}" title="Start a new branch that ends at this reply">${ic('fork')}Fork from here</button></div>`;
+  return `<div class="msg model"><div class="avatar"></div><div class="mbody">${body}${tools}</div></div>`;
+}
+function handleThreadClick(e, mode){
+  const f = e.target.closest('[data-fork]'), g = e.target.closest('[data-goto]'), c = e.target.closest('[data-ctx]'), r = e.target.closest('[data-retry]');
+  if (f){ const src = get(f.dataset.fork); if (src) { const n = forkNode(src, +f.dataset.at); if (n && mode === 'chat') openChat(n.id, true); } }
+  else if (g) mode === 'chat' ? openChat(g.dataset.goto) : focusNode(g.dataset.goto);
+  else if (c){ if (mode === 'chat') { S.chatCtx = !S.chatCtx; renderChat(); } else { S.insCtx = !S.insCtx; renderInspector(); } }
+  else if (r) retry(get(r.dataset.retry));
+}
+$('#insThread').addEventListener('click', e => handleThreadClick(e, 'ins'));
+$('#insLineage').addEventListener('click', e => { const g = e.target.closest('[data-goto]'); if (g) focusNode(g.dataset.goto); });
+$('#insClose').onclick = () => { S.sel.clear(); renderAll(); };
+$('#insTitle').addEventListener('dblclick', () => { const n = get(S.insId); if (n) startRename($('#insTitle'), n); });
+$('#insActions').addEventListener('click', e => {
+  const b = e.target.closest('[data-ia]'); if (!b) return;
+  const n = get(S.insId);
+  ({ open: () => openChat(n.id), fork: () => forkNode(n), merge: () => startPick(n.id), del: () => deleteNodes([n.id]) })[b.dataset.ia]();
+});
+function wireComposer(input, button, target){
+  const go = () => { const n = target(); if (!n || !input.value.trim()) return; const v = input.value; input.value = ''; input.style.height = ''; send(n, v); };
+  input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); go(); } });
+  input.addEventListener('input', () => { input.style.height = ''; input.style.height = Math.min(160, input.scrollHeight) + 'px'; });
+  button.onclick = go;
+}
+wireComposer($('#insInput'), $('#insSend'), () => get(S.insId));
+
+/* ---------------- multi-select bar + merge ---------------- */
+const selbar = $('#selbar');
+function renderSelbar(){
+  const k = S.sel.size;
+  if (S.view === 'graph' && S.pick && get(S.pick)){
+    selbar.innerHTML = `<span class="lead">${ic('merge')}Merge <b>${esc(clip(get(S.pick).title, 26))}</b> with… <span class="muted">click nodes to add · ${k} selected</span></span>
+      <button class="btn primary" data-sb="merge" ${k < 2 ? 'disabled' : ''}>Merge ${k > 1 ? k : ''}</button><button class="btn ghost" data-sb="cancel">Cancel</button>`;
+    selbar.classList.add('on');
+  } else if (S.view === 'graph' && k >= 2){
+    selbar.innerHTML = `<span><b>${k}</b> nodes selected</span>
+      <button class="btn primary" data-sb="merge">${ic('merge')}Merge</button><button class="btn ghost" data-sb="del">${ic('trash')}Delete</button><button class="btn ghost" data-sb="clear">Clear</button>`;
+    selbar.classList.add('on');
+  } else selbar.classList.remove('on');
+}
+selbar.addEventListener('click', e => {
+  const b = e.target.closest('[data-sb]'); if (!b) return;
+  ({ merge: () => openMerge([...S.sel]), cancel: () => { S.pick = null; renderAll(); }, clear: () => { S.sel.clear(); renderAll(); }, del: () => deleteNodes([...S.sel]) })[b.dataset.sb]();
+});
+
+const dlg = $('#mergeDlg'), M = { ids:[], strat:'synth', titleTouched:false };
+const STRATS = {
+  synth: 'Combine the branches below into one coherent answer. Keep the strongest ideas from each and resolve conflicts explicitly.',
+  compare: 'Compare the branches below side by side: where they agree, where they differ, and which trade-offs matter most.',
+  pick: 'Evaluate the branches below and recommend the single best one. Explain why, and note anything worth borrowing from the others.',
+  custom: '',
+};
+function mergeTitle(){
+  const ns = M.ids.map(get).map(n => clip(n.title, 18));
+  return ({ synth:'Merge: ', compare:'Compare: ', pick:'Best of: ', custom:'Merge: ' })[M.strat] + ns.join(M.strat === 'compare' ? ' vs ' : ' + ');
+}
+function renderMergeDlg(){
+  $('#mSrc').innerHTML = M.ids.map(id => `<span class="srclink">${esc(get(id).title)}${M.ids.length > 2 ? `<button data-rm="${id}" title="Remove">${ic('close')}</button>` : ''}</span>`).join('');
+  document.querySelectorAll('#mStrat button').forEach(b => b.classList.toggle('on', b.dataset.s === M.strat));
+  if (!M.titleTouched) $('#mTitle').value = mergeTitle();
+}
+function openMerge(ids){
+  ids = [...new Set(ids)].filter(id => get(id) && get(id).status !== 'draft');
+  if (ids.length < 2) return toast('Pick at least two nodes that have content to merge');
+  Object.assign(M, { ids, strat:'synth', titleTouched:false });
+  $('#mInstr').value = STRATS.synth;
+  renderMergeDlg(); dlg.showModal(); $('#mGo').focus();
+}
+$('#mSrc').addEventListener('click', e => { const b = e.target.closest('[data-rm]'); if (b){ M.ids = M.ids.filter(i => i !== b.dataset.rm); renderMergeDlg(); } });
+$('#mStrat').addEventListener('click', e => {
+  const b = e.target.closest('[data-s]'); if (!b) return;
+  M.strat = b.dataset.s; $('#mInstr').value = STRATS[M.strat]; renderMergeDlg();
+  if (M.strat === 'custom') $('#mInstr').focus();
+});
+$('#mTitle').addEventListener('input', () => M.titleTouched = true);
+$('#mCancel').onclick = () => dlg.close();
+$('#mGo').onclick = () => {
+  const instr = $('#mInstr').value.trim();
+  if (!instr) return $('#mInstr').focus();
+  const ps = M.ids.map(get);
+  const pos = freeSpot(Math.max(...ps.map(p => p.x)) + 400, ps.reduce((s, p) => s + p.y, 0) / ps.length);
+  const n = mk({ title: $('#mTitle').value.trim() || mergeTitle(), kind:'merge', parents: ps.map(p => ({ id:p.id, at:p.messages.length })), ...pos });
+  n.messages.push({ role:'user', merge:true, text:instr });
+  const r = fakeMergeReply(ps, M.strat);
+  stream(n, r.text, r.gist);
+  dlg.close(); S.pick = null; select([n.id]); renderAll(); ensureVisible(n);
+};
+
+/* ---------------- chat view ---------------- */
+function openChat(id, focusInput){
+  const n = get(id); if (!n) return;
+  S.chatId = id; n.unread = false; S.chatCtx = false; S._chatScrollBottom = true;
+  select([id]); setView('chat');
+  if (focusInput || n.status === 'draft') setTimeout(() => $('#chatInput').focus(), 30);
+}
+function setView(v){
+  S.view = v; if (v === 'chat') S.pick = null;
+  $('#tabGraph').classList.toggle('on', v === 'graph'); $('#tabChat').classList.toggle('on', v === 'chat');
+  $('#graphView').style.display = v === 'graph' ? '' : 'none';
+  $('#chatView').classList.toggle('on', v === 'chat');
+  if (v === 'chat'){ const n = get(S.chatId) || all()[0]; if (n){ S.chatId = n.id; n.unread = false; S._chatScrollBottom = true; } }
+  renderAll();
+}
+function renderChat(){
+  if (S.view !== 'chat') return;
+  const n = get(S.chatId);
+  if (!n){ $('#crumbs').innerHTML = ''; $('#chatCol').innerHTML = '<div class="draft-hint">No chat selected.</div>'; $('#branches').innerHTML = ''; return; }
+  let cr = '';
+  if (n.kind === 'merge') cr = `<button class="c" data-goto-graph>${ic('graph')}Graph</button>${ic('chevron')}` + n.parents.map(p => get(p.id)).filter(Boolean).map(p => `<button class="c" data-goto="${p.id}">${esc(clip(p.title, 20))}</button>`).join('<span style="color:var(--dim)">+</span>') + ic('chevron');
+  else cr = `<button class="c" data-goto-graph>${ic('graph')}Graph</button>${ic('chevron')}` + lineage(n).slice(0, -1).map(c => `<button class="c" data-goto="${c.id}">${esc(clip(c.title, 20))}</button>${ic('chevron')}`).join('');
+  cr += `<span class="cur" id="crumbTitle" title="Double-click to rename">${esc(n.title)}</span><span id="crumbChip">${chipHTML(n)}</span>`;
+  cr += `<span class="ext-note">${ic('info')}Extension adds: this bar · branch panel · Fork from here</span>`;
+  if (!$('#crumbTitle')?.isContentEditable) $('#crumbs').innerHTML = cr;
+  renderChatThread(n);
+  const inp = $('#chatInput');
+  inp.disabled = n.status === 'generating';
+  inp.placeholder = n.status === 'draft' ? 'What should this branch explore?' : n.status === 'generating' ? 'Gemini is responding…' : 'Ask Gemini';
+  renderBranches(n);
+}
+function renderChatThread(n){
+  const box = $('#chatScroll');
+  const atBottom = S._chatScrollBottom || box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+  $('#chatCol').innerHTML = threadHTML(n, 'chat');
+  if (atBottom){ box.scrollTop = box.scrollHeight; S._chatScrollBottom = false; }
+}
+function bcard(n, cur){
+  const st = n.status === 'done' && n.unread ? 'new' : n.status;
+  const sub = n.status === 'generating' ? 'Generating…' : n.status === 'draft' ? 'Draft: no prompt yet' : n.status === 'error' ? 'Error: needs retry' : n.gist;
+  return `<button class="bcard${cur ? ' cur' : ''}" data-goto="${n.id}"><span class="sdot ${st}"></span><div><div class="bt">${esc(n.title)}</div><div class="bg">${esc(sub || '')}</div></div></button>`;
+}
+function renderBranches(n){
+  const parents = n.parents.map(p => get(p.id)).filter(Boolean);
+  const kids = childrenOf(n.id);
+  const sibs = n.kind === 'fork' && parents[0] ? childrenOf(parents[0].id).filter(s => s.id !== n.id && s.kind === 'fork') : [];
+  let h = `<h5>This chat</h5>${bcard(n, true)}`;
+  if (parents.length) h += `<h5>${n.kind === 'merge' ? 'Merged from' : 'Forked from'}</h5>` + parents.map(p => bcard(p)).join('');
+  h += `<h5>Branches from here · ${kids.length}</h5>` + (kids.length ? kids.map(k => bcard(k)).join('') : '<div class="none">None yet.</div>');
+  if (sibs.length) h += `<h5>Sibling branches · ${sibs.length}</h5>` + sibs.map(s => bcard(s)).join('');
+  const dis = n.status === 'draft' ? 'disabled' : '';
+  h += `<div class="acts"><button class="btn" data-ba="fork" ${dis}>${ic('fork')}Fork this chat</button><button class="btn ghost" data-ba="merge" ${dis}>${ic('merge')}Merge with…</button><button class="btn ghost" data-ba="graph">${ic('graph')}Show in graph</button></div>`;
+  $('#branches').innerHTML = h;
+}
+$('#chatCol').addEventListener('click', e => handleThreadClick(e, 'chat'));
+$('#crumbs').addEventListener('click', e => {
+  if (e.target.closest('[data-goto-graph]')) return setView('graph');
+  const g = e.target.closest('[data-goto]'); if (g) openChat(g.dataset.goto);
+});
+$('#crumbs').addEventListener('dblclick', e => { if (e.target.id === 'crumbTitle') startRename(e.target, get(S.chatId)); });
+$('#branches').addEventListener('click', e => {
+  const g = e.target.closest('[data-goto]'), a = e.target.closest('[data-ba]');
+  if (g) return openChat(g.dataset.goto);
+  if (!a) return;
+  const n = get(S.chatId);
+  if (a.dataset.ba === 'fork'){ const f = forkNode(n); if (f) openChat(f.id, true); }
+  if (a.dataset.ba === 'merge'){ setView('graph'); startPick(n.id); ensureVisible(n); }
+  if (a.dataset.ba === 'graph'){ setView('graph'); focusNode(n.id); }
+});
+wireComposer($('#chatInput'), $('#chatSend'), () => get(S.chatId));
+
+/* ---------------- toolbar, keys, toasts ---------------- */
+function toast(html, actLabel, fn, ms = 5000){
+  const t = document.createElement('div'); t.className = 'toast'; t.innerHTML = `<span>${html}</span>`;
+  if (actLabel){ const b = document.createElement('button'); b.textContent = actLabel; b.onclick = () => { fn(); t.remove(); }; t.append(b); }
+  $('#toasts').append(t); setTimeout(() => t.remove(), ms);
+}
+$('#tabGraph').onclick = () => setView('graph');
+$('#tabChat').onclick = () => setView('chat');
+$('#newRoot').onclick = newRoot; $('#emptyNew').onclick = newRoot;
+$('#guideX').onclick = () => $('#guide').remove();
+$('#q').addEventListener('input', e => { S.q = e.target.value.trim(); renderAll(); });
+$('#zIn').onclick = () => { const r = vp.getBoundingClientRect(); zoomAt(r.left + r.width / 2, r.top + r.height / 2, 1.2); };
+$('#zOut').onclick = () => { const r = vp.getBoundingClientRect(); zoomAt(r.left + r.width / 2, r.top + r.height / 2, 1 / 1.2); };
+$('#zoomPct').onclick = () => { const r = vp.getBoundingClientRect(); zoomAt(r.left + r.width / 2, r.top + r.height / 2, 1 / S.k); };
+$('#zFit').onclick = () => fit();
+$('#zTidy').onclick = () => tidy();
+document.addEventListener('keydown', e => {
+  const t = e.target;
+  if (t.matches('input,textarea') || t.isContentEditable || dlg.open || e.metaKey || e.ctrlKey || e.altKey) return;
+  const one = S.sel.size === 1 ? get([...S.sel][0]) : null, k = e.key.toLowerCase();
+  if (k === 'g'){ setView(S.view === 'graph' ? 'chat' : 'graph'); return; }
+  if (S.view !== 'graph') return;
+  if (k === 'escape'){ S.pick = null; S.sel.clear(); renderAll(); }
+  else if (k === 'f' && one){ e.preventDefault(); forkNode(one); }
+  else if (k === 'm'){ if (S.sel.size >= 2) openMerge([...S.sel]); else if (one && one.status !== 'draft') startPick(one.id); }
+  else if (k === 'r' && one){ e.preventDefault(); startRename(els.get(one.id).querySelector('.title'), one); }
+  else if (k === 'enter' && one) openChat(one.id);
+  else if ((k === 'delete' || k === 'backspace') && S.sel.size){ e.preventDefault(); deleteNodes([...S.sel]); }
+});
+setInterval(() => { for (const n of S.nodes.values()) if (n.status !== 'generating') els.get(n.id) && (els.get(n.id).querySelector('.node-meta .mt').textContent = metaText(n)); }, 30000);
+
+/* ---------------- boot ---------------- */
+renderAll(); tidy(false); fit(false);
+setTimeout(() => {
+  const lux = S._lux;
+  const text = "Here's the splurge version. Budget roughly **$9,000–11,000 for two** before flights.\n\n- **Gora Kadan (Hakone), 2 nights:** a former imperial-family villa with private open-air baths and a 10-course kaiseki dinner each night\n- **Kyoto:** dinner at Kikunoi Honten (three Michelin stars); book exactly 30 days ahead at 9am JST\n- **Tokyo:** omakase at Sushi Saito or Harutaka; both need a hotel concierge to book\n- Upgrade to Green Car on every Shinkansen leg for quieter, roomier seats\n\nIf you'd rather split the ryokan nights, Tawaraya in Kyoto is the classic choice and pairs well with one night at Gora Kadan.";
+  stream(lux, text, 'Splurge plan, about $9–11k for two: two nights at Gora Kadan in Hakone, Kikunoi kaiseki in Kyoto, top omakase in Tokyo, Green Car on every train.', 140);
+}, 600);
+</script>
+</body>
+</html>

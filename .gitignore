@@ -1,0 +1,10 @@
+node_modules/
+dist/
+test-results/
+playwright-report/
+*.gemini-graph.json
+.DS_Store
+dist-firefox/
+dist-safari/
+build/
+release/

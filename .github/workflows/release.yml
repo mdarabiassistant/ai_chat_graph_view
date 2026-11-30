@@ -1,0 +1,85 @@
+# Publishes a GitHub Release with ready-to-install builds for Chrome, Firefox and Safari.
+#
+# To release: set "version" in package.json (e.g. 0.2.0), commit, then push a matching tag:
+#   git tag v0.2.0 && git push origin v0.2.0
+#
+# Optional repository secrets (Settings → Secrets and variables → Actions):
+#   AMO_JWT_ISSUER, AMO_JWT_SECRET   addons.mozilla.org API key. With them, the Firefox build is
+#                                    signed by Mozilla (unlisted) and attached as an installable .xpi.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  chrome-firefox:
+    runs-on: ubuntu-latest
+    env:
+      AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+      AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Tag matches package.json version
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          [ "v$VERSION" = "$GITHUB_REF_NAME" ] || { echo "Tag $GITHUB_REF_NAME doesn't match package.json version $VERSION" >&2; exit 1; }
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+      - run: npm ci
+      - run: npm test
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - run: npm run lint:firefox
+      - run: node scripts/package.mjs --skip-safari
+      - name: Sign the Firefox build with Mozilla (only when the AMO secrets are set)
+        if: env.AMO_JWT_ISSUER != '' && env.AMO_JWT_SECRET != ''
+        run: |
+          npx web-ext sign --source-dir dist-firefox --channel unlisted \
+            --api-key "$AMO_JWT_ISSUER" --api-secret "$AMO_JWT_SECRET" --artifacts-dir build/amo
+          mv build/amo/*.xpi "release/gemini-graph-firefox-v${VERSION}.xpi"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chrome-firefox
+          path: release/
+
+  safari:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: node build.mjs --target=safari
+      - run: bash scripts/build-safari.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: safari
+          path: release/
+
+  publish:
+    needs: [chrome-firefox, safari]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: release
+          merge-multiple: true
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          (cd release && sha256sum * > SHA256SUMS.txt)
+          bash scripts/release-notes.sh "$VERSION" > notes.md
+          gh release create "$GITHUB_REF_NAME" release/* \
+            --title "Gemini Graph $GITHUB_REF_NAME" --notes-file notes.md --generate-notes --verify-tag
