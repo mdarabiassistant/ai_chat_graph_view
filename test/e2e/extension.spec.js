@@ -33,15 +33,17 @@ test('fork carries the parent conversation; merge combines branches', async ({ p
   // Shift-click both, merge.
   await ui(page, '#insClose').click();
   await ui(page, '#zFit').click();
-  await card(page, 'Root question').locator('.node-head').click();
-  await card(page, 'Cheaper version').locator('.node-head').click({ modifiers: ['Shift'] });
+  // Select the right-hand card first: selecting one card opens the side panel on the right, which
+  // could cover a card further right. Merge sources keep the order they were selected in.
+  await card(page, 'Cheaper version').locator('.node-head').click();
+  await card(page, 'Root question').locator('.node-head').click({ modifiers: ['Shift'] });
   await ui(page, '[data-sb=merge]').click();
   await expect(ui(page, '#mergeModal')).toBeVisible();
-  await expect(ui(page, '#mTitle')).toHaveValue('Merge: Root question + Cheaper version');
+  await expect(ui(page, '#mTitle')).toHaveValue('Merge: Cheaper version + Root question');
   await ui(page, '#mStrat [data-s=compare]').click();
-  await expect(ui(page, '#mTitle')).toHaveValue('Compare: Root question vs Cheaper version');
+  await expect(ui(page, '#mTitle')).toHaveValue('Compare: Cheaper version vs Root question');
   await ui(page, '#mGo').click();
-  await waitDone(page, 'Compare: Root question vs Cheaper version');
+  await waitDone(page, 'Compare: Cheaper version vs Root question');
   // Root (2 lines) + fork (inherited 2 + own 2) = 6 transcript lines in the merge prompt.
   await expect(ui(page, '#insThread')).toContainText('Context lines seen: 6');
   const nodes = await storedNodes(page);

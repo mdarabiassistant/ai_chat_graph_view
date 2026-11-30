@@ -240,9 +240,13 @@ export function revealNode(id, { focusQuick = false } = {}) {
     if (!n || !el || !visible()) return;
     const W = usableWidth(), H = vp.clientHeight;
     const sx = n.x * V.k + V.tx, sy = n.y * V.k + V.ty, w = el.offsetWidth * V.k, h = el.offsetHeight * V.k;
-    if (!(sx > 40 && sy > 40 && sx + w < W - 40 && sy + h < H - 40)) {
-      animateView(W / 2 - (n.x + el.offsetWidth / 2) * V.k, H / 2 - (n.y + el.offsetHeight / 2) * V.k, V.k);
-    }
+    // Pan only as far as needed to bring the card into view (not to the centre), so the cards
+    // around it stay where the user last saw them.
+    const M = 40;
+    const shift = (start, size, room) =>
+      start < M || size > room - 2 * M ? M - start : start + size > room - M ? room - M - (start + size) : 0;
+    const dx = shift(sx, w, W), dy = shift(sy, h, H);
+    if (dx || dy) animateView(V.tx + dx, V.ty + dy, V.k);
     if (focusQuick) setTimeout(() => el.querySelector('.node-quick input')?.focus(), 60);
   });
 }
