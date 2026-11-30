@@ -32,6 +32,11 @@ I want to redesign the web UI of **{{CHAT_APP}}** ({{ORIGIN}}) on the client sid
 public API I can use from the browser for my consumer account, so the extension must work in the
 page itself: read the page, type into it, click its buttons, and watch its network traffic.
 
+It must stay an **add-on to the {{CHAT_APP}} I already use**, not a new system: no new account, no
+API keys, no backend or servers, and no cost beyond my existing {{CHAT_APP}} plan. Everything runs in
+my browser on my signed-in session; every node is a real {{CHAT_APP}} chat that stays in my history if
+I remove the extension.
+
 ### Why
 
 Linear chats are hard to use for exploring several directions at once. I want to treat chats as

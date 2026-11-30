@@ -1,9 +1,12 @@
 # AI Chat Graph
 
-A browser extension (Chrome, Firefox and Safari) that adds a **graph view** to AI chat sites. Each
-node is a chat. You can fork a node into as many branches as you like, run them in parallel, and
-merge branches back together. The site's own chat stays available in the **chat view**, with all
-of its features.
+A browser extension (Chrome, Firefox and Safari) that adds a **graph view** to the AI chat site you
+already use. Each node is a chat. You can fork a node into as many branches as you like, run them in
+parallel, and merge branches back together. The site's own chat stays available in the **chat view**,
+with all of its features.
+
+**It's an add-on, not a new AI service:** no new account, no API key, no subscription, no servers.
+It works inside the chat site you already pay for (or use for free), signed in as you.
 
 ![A 40-second walkthrough: ask a question, fork it into three directions that run in parallel, merge them into one answer, rename the result and open it as a chat](docs/demo.gif)
 
@@ -12,7 +15,26 @@ stand-in chat page the tests use, with scripted replies; `npm run demo` records 
 
 > Unofficial project, not affiliated with or endorsed by Google, OpenAI, Anthropic or any other AI
 > provider. Your graphs are stored only in your browser; nothing is sent anywhere except to the chat
-> site itself.
+> site itself, on your existing account.
+
+## An add-on to the chat you already use
+
+AI Chat Graph doesn't replace your AI chat or put anything between you and it. It adds a layer on top
+of the site's own page:
+
+- **No new system to sign up for.** There's no AI Chat Graph account, app or service. You stay
+  signed in to the chat site as usual, and the extension works in that page.
+- **No extra cost.** The extension is free and open source. It doesn't use an API, so there are no
+  API keys and no per-token bills. Branches and merges are ordinary chats on the site, covered by
+  the plan you already have, free or paid. They count toward that plan's usage limits like any chat
+  you start yourself, so several branches running at once use several messages' worth of it.
+- **No servers in between.** Nothing runs outside your browser. Prompts go straight from your
+  browser to the chat site, exactly as they do without the extension. Graphs are stored in your
+  browser's extension storage, and gists are written on your device.
+- **Nothing to migrate, nothing locked in.** Every node is a real chat in the site's history. Keep
+  using the site normally, and remove the extension any time: your chats stay where they are.
+- **The site's own features stay.** Model choice, file uploads, tools and everything else the site
+  offers work as before in the chat view.
 
 ## Supported chat sites
 
@@ -82,7 +104,8 @@ while you were looking elsewhere), **Done** (shows a one-line gist of the latest
 
 ## How it works
 
-AI chat sites have no public API for their web apps, so the extension works in the page itself.
+The extension never calls an AI API. It works in the chat site's own page, the same page you use
+by hand, so everything runs on your existing account and plan.
 
 - **A node is a chat on the site.** The extension stores the graph (titles, positions, edges, and a
   copy of each conversation) in the browser's extension storage. Nothing is sent anywhere except to

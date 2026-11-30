@@ -1,9 +1,13 @@
 # AI Chat Graph
 
-> A free, open-source browser extension that adds a graph view to AI chat sites. Each node is a
-> chat. You can fork a node into several branches that run in parallel, then merge them back.
-> Runs in Chrome, Edge and Brave, with Firefox and Safari builds. Graphs are stored only in the
-> browser. Unofficial; not affiliated with any AI provider.
+> A free, open-source browser extension that adds a graph view to the AI chat site the person
+> already uses. Each node is a chat. You can fork a node into several branches that run in
+> parallel, then merge them back. Runs in Chrome, Edge and Brave, with Firefox and Safari builds.
+> Unofficial; not affiliated with any AI provider.
+>
+> It is an add-on, not a new AI service: no new account, no API key, no subscription, no servers.
+> It works inside the chat site's own page on the person's existing account and plan. Branches are
+> ordinary chats there, so they count toward that plan's usage limits. Graphs stay in the browser.
 >
 > Supported chat sites today: Gemini (https://gemini.google.com). Other sites (ChatGPT, Claude, …)
 > need a small adapter first; see "Adding an AI chat provider" in the README.
@@ -17,6 +21,9 @@ README:     https://github.com/mdarabiassistant/ai_chat_graph_view/blob/main/REA
 
 Earlier versions were called "Gemini Graph". If the person already has it, follow "Updating later"
 below: graphs carry over when the new build replaces the old one in the same folder.
+
+If the person asks what it costs or what they need to sign up for: nothing beyond the chat site
+they already use. Don't ask them for API keys or payment details; the extension needs none.
 
 ## Ground rules for the agent
 

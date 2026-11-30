@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "AI Chat Graph",
   "version": "0.2.0",
-  "description": "A graph view for AI chats: fork a conversation, run branches in parallel, and merge them back.",
+  "description": "A graph view on top of the AI chat you already use: fork, run branches in parallel, merge. No API keys or extra cost.",
   "minimum_chrome_version": "120",
   "permissions": [
     "storage",

@@ -120,8 +120,8 @@ test('record the overview demo', async ({ page }, testInfo) => {
   await ui(page, '.topbar').waitFor();
   await page.evaluate(() => window.demo.card(`<h1>AI Chat Graph</h1>
     <p>Explore a question in several directions at once, then bring the best ideas back together.</p>
-    <small>Browser extension for Chrome, Firefox and Safari · Shown with Gemini · Unofficial · Scripted replies</small>`));
-  await page.waitForTimeout(500);
+    <small>An add-on to the AI chat you already use · No new account, API key or cost · Shown with Gemini (scripted replies)</small>`));
+  await page.waitForTimeout(1000); // let the title card finish fading in
 
   // ---- Recording helpers -------------------------------------------------------------------
   const cdp = await page.context().newCDPSession(page);
@@ -133,7 +133,7 @@ test('record the overview demo', async ({ page }, testInfo) => {
     cdp.send('Page.screencastFrameAck', { sessionId }).catch(() => {});
   });
 
-  let at = { x: SIZE.width / 2, y: SIZE.height / 2 };
+  let at = { x: SIZE.width - 260, y: SIZE.height - 150 }; // start away from the title
   const pause = ms => page.waitForTimeout(ms);
   const caption = (step, text) => page.evaluate(([s, t]) => window.demo.caption(s, t), [step, text]);
   const showCard = html => page.evaluate(h => window.demo.card(h), html);
@@ -185,6 +185,7 @@ test('record the overview demo', async ({ page }, testInfo) => {
 
   // ---- The demo --------------------------------------------------------------------------------
   await cdp.send('Page.startScreencast', { format: 'png', everyNthFrame: 1 });
+  await page.mouse.move(at.x, at.y); // shows the pointer, so the first frame is a fresh paint
   await pause(2500);
   await showCard('');
   await pause(500);
@@ -247,7 +248,7 @@ test('record the overview demo', async ({ page }, testInfo) => {
   await caption('', '');
   await showCard(`<h1>Diverge to explore. Converge to decide.</h1>
     <p>Free and open source: github.com/mdarabiassistant/ai_chat_graph_view</p>
-    <small>Chrome · Edge · Brave · Firefox · Safari</small>`);
+    <small>Works on your existing account · Chrome · Edge · Brave · Firefox · Safari</small>`);
   await pause(2800);
 
   await cdp.send('Page.stopScreencast');

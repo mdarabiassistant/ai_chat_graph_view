@@ -15,7 +15,9 @@ FIRST_SITE="$(node --input-type=module -e "
 ")"
 
 cat <<EOF
-Unofficial browser extension that adds a graph view to AI chat sites: fork a conversation, run branches in parallel, merge them back. Graphs are stored only in your browser.
+Unofficial browser extension that adds a graph view to the AI chat site you already use: fork a conversation, run branches in parallel, merge them back.
+
+**An add-on, not a new service:** no new account, no API key, no subscription, no servers. It works inside the chat site's own page on your existing account and plan; branches are ordinary chats there. Graphs are stored only in your browser.
 
 **Works with:** ${SITES}.
 
