@@ -12,7 +12,8 @@
     "test:e2e": "node build.mjs && playwright test",
     "lint:firefox": "node build.mjs --target=firefox && web-ext lint --source-dir dist-firefox --warnings-as-errors=false",
     "check": "npm test && npm run test:e2e && npm run lint:firefox",
-    "package": "node scripts/package.mjs"
+    "package": "node scripts/package.mjs",
+    "demo": "node build.mjs && playwright test -c scripts/demo && python3 scripts/demo/make-gif.py"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",

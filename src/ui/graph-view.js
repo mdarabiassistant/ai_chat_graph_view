@@ -323,6 +323,8 @@ function wireCanvas() {
       const ids = S.sel.has(id) && S.sel.size > 1 ? [...S.sel] : [id];
       drag = { type: 'node', id, sx: e.clientX, sy: e.clientY, moved: false, add: e.shiftKey || e.metaKey || e.ctrlKey,
         orig: ids.map(i => ({ id: i, x: S.nodes.get(i).x, y: S.nodes.get(i).y })) };
+      // Shift-click would otherwise extend a text selection across the page.
+      if (drag.add) { e.preventDefault(); document.getSelection()?.removeAllRanges(); }
       return;
     }
     viewAnim++;

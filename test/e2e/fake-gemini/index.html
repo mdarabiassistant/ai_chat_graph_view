@@ -179,6 +179,9 @@
     const seeded = q.startsWith(SEED);
     const tail = seeded ? q.split('\n').pop() : q;
     const contextLines = seeded ? q.split('\n').filter(l => /^(User|Gemini): /.test(l)).length : 0;
+    // The demo recording (scripts/demo) supplies scripted replies through this hook.
+    const scripted = window.ggDemoReply?.(tail);
+    if (scripted) return scripted;
     const slow = /\bslow\b/i.test(tail);
     const chunks = [
       `<p>Answer to <b>${esc(tail.slice(0, 60))}</b>. It covers the main points clearly.</p>`,

@@ -5,6 +5,11 @@ A browser extension (Chrome, Firefox and Safari) that adds a **graph view** to
 branches as you like, run them in parallel, and merge branches back together. All of Gemini's own
 features stay available in the **chat view**.
 
+![A 40-second walkthrough: ask a question, fork it into three directions that run in parallel, merge them into one answer, rename the result and open it as a chat](docs/demo.gif)
+
+<sub>A 40-second walkthrough. It was recorded with the real extension on the stand-in Gemini page the
+tests use, with scripted replies; `npm run demo` records it again.</sub>
+
 > Unofficial project, not affiliated with or endorsed by Google. Your graphs are stored only in
 > your browser; nothing is sent anywhere except to Gemini itself.
 
@@ -109,6 +114,7 @@ build.mjs                       Builds Chrome (dist/), Firefox (dist-firefox/), 
 scripts/package.mjs             Release archives for every browser → release/
 scripts/build-safari.sh         Wraps the Safari build in a macOS app (Xcode)
 scripts/release-notes.sh        Install instructions attached to each GitHub Release
+scripts/demo/                   Records the README walkthrough (docs/demo.gif)
 .github/workflows/              CI (tests on every push) and Release (on version tags)
 ```
 
@@ -124,6 +130,7 @@ end-to-end tests (`test/e2e/fake-gemini/index.html`) documents the markup the ex
 npm test               # unit tests
 npm run test:e2e       # builds, then runs Playwright against the stand-in Gemini page
 npm run lint:firefox   # Mozilla's linter on the Firefox build
+npm run demo           # re-records docs/demo.gif (needs Python 3 with Pillow)
 ```
 
 The end-to-end tests load `dist/` into Chromium. If Playwright's own browser isn't installed they use
