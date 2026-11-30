@@ -1,9 +1,9 @@
-// Chat view. Gemini's own chat stays in charge; the extension adds:
+// Chat view. The site's own chat stays in charge; the extension adds:
 //   • a floating bar with the Graph/Chat switch, the node's lineage and status
 //   • a "Branches" drawer (parents, siblings, children, fork/merge actions)
 //   • "Fork from here" on every reply, and collapsing of carried-over context in forked chats
-//   • a panel for nodes that have no Gemini chat yet (drafts, or the first reply in progress)
-//   • syncing of turns the user sends directly in Gemini back into the node
+//   • a panel for nodes that have no chat on the site yet (drafts, or the first reply in progress)
+//   • syncing of turns the user sends directly in the site's chat back into the node
 
 import { S, invalidate, onRender, $, currentGraph } from './state.js';
 import * as A from './actions.js';
@@ -15,8 +15,8 @@ import { makeGist } from '../core/gist.js';
 import { handleThreadClick } from './inspector.js';
 import { startPick, focusNode, startRename } from './graph-view.js';
 import { wireComposer } from './composer.js';
-import * as G from '../gemini/dom.js';
-import { SELECTORS } from '../gemini/selectors.js';
+import * as G from '../page/dom.js';
+import { site } from '../providers/active.js';
 
 let drawerOpen = false;
 let navigatingFor = null;
@@ -42,7 +42,7 @@ export function mountChatView() {
   setInterval(watchNativeGeneration, 800);
 }
 
-/** Node whose Gemini chat is open in this tab, if any. */
+/** Node whose chat is open in this tab, if any. */
 const barNode = () => (S.chatNodeId && S.nodes.get(S.chatNodeId)) || nodeByConversation(S.nodes, S.convId);
 
 export function showsDraftPanel() {
@@ -60,7 +60,7 @@ function render() {
   $('#drawer').classList.toggle('on', chat && drawerOpen);
   if (!chat) return;
 
-  // A node with a finished Gemini chat should be shown natively.
+  // A node with a finished chat on the site should be shown natively.
   const n = S.chatNodeId && S.nodes.get(S.chatNodeId);
   if (n && !draft && n.conversationId && S.convId !== n.conversationId && navigatingFor !== n.id) {
     navigatingFor = n.id;
@@ -80,7 +80,7 @@ function render() {
 function crumbsHTML(n) {
   const seg = `<div class="seg mini"><button data-view="graph">${ic('graph')}Graph</button><button class="on" data-view="chat">${ic('chat')}Chat</button></div>`;
   if (!n) {
-    if (!S.convId) return seg + `<span class="hint">New Gemini chat. It isn't part of a graph.</span>`;
+    if (!S.convId) return seg + `<span class="hint">New ${esc(site.name)} chat. It isn't part of a graph.</span>`;
     const g = currentGraph();
     return seg + `<span class="hint">This chat isn't in a graph.</span><button class="btn sm primary" data-bar="import">${ic('addchat')}Add to ${esc(clip(g?.title || 'graph', 24))}</button>`;
   }
@@ -107,9 +107,9 @@ function renderDraft(n) {
   if (atBottom || n.status === 'generating') box.scrollTop = box.scrollHeight;
   const input = $('#draftInput');
   input.disabled = n.status === 'generating' || (n.status === 'error' && !n.conversationId && n.messages.length > 0);
-  input.placeholder = n.status === 'generating' ? 'Gemini is responding…'
+  input.placeholder = n.status === 'generating' ? `${site.name} is responding…`
     : input.disabled ? 'Retry the failed message first'
-    : n.kind === 'root' ? 'Ask Gemini' : 'What should this branch explore?';
+    : n.kind === 'root' ? `Ask ${site.name}` : 'What should this branch explore?';
   if (n.status === 'draft' && document.activeElement !== S.root.host) setTimeout(() => input.focus(), 30);
 }
 
@@ -177,18 +177,18 @@ export function noteJobEnded(nodeId) {
   if (n?.conversationId && n.conversationId === S.convId) { S.staleConv = n.conversationId; invalidate(); }
 }
 
-/** Re-open the current chat in place so Gemini shows turns added by a background job. */
+/** Re-open the current chat in place so the site shows turns added by a background job. */
 async function refreshConversation() {
   const n = barNode();
   if (!n?.conversationId) return;
   S.staleConv = null;
-  window.postMessage({ __gg: 'navigate', url: location.pathname.replace(/\/app\/.*$/, '/app') }, location.origin);
+  window.postMessage({ __gg: 'navigate', url: site.newChatPath(location.pathname) }, location.origin);
   await sleep(500);
   S.convId = null;
   await A.navigateToConversation(n);
 }
 
-/* ---------------- Gemini page decorations ---------------- */
+/* ---------------- decorations on the site's page ---------------- */
 
 let decorQueued = false;
 function schedulePageDecor() {
@@ -243,13 +243,13 @@ function injectPageStyles() {
   st.id = 'gg-page-css';
   st.textContent = `
     .gg-fork-here{display:inline-flex;align-items:center;gap:6px;margin-left:6px;padding:5px 12px;border-radius:999px;border:1px solid var(--gg-line,#2d4a7a);
-      background:transparent;color:var(--gg-accent,#8ab4f8);font:500 12.5px/1.2 "Google Sans",system-ui,sans-serif;cursor:pointer;vertical-align:middle}
+      background:transparent;color:var(--gg-accent,#8ab4f8);font:500 12.5px/1.2 system-ui,sans-serif;cursor:pointer;vertical-align:middle}
     .gg-fork-here:hover{background:var(--gg-hover,rgba(138,180,248,.12))}
     .gg-i{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
-    .gg-seed:not(.gg-seed-open) ${SELECTORS.userText[0]}{display:none!important}
+    .gg-seed:not(.gg-seed-open) ${site.selectors.userText[0]}{display:none!important}
     .gg-seed-view{display:flex;flex-direction:column;gap:8px;margin-bottom:6px;max-width:100%}
     .gg-seed-label{display:inline-flex;align-items:center;gap:8px;align-self:flex-end;padding:6px 12px;border-radius:12px;border:1px dashed var(--gg-line,#4f5357);
-      background:transparent;color:var(--gg-muted,#a8abb0);font:12.5px/1.3 "Google Sans",system-ui,sans-serif;cursor:pointer}
+      background:transparent;color:var(--gg-muted,#a8abb0);font:12.5px/1.3 system-ui,sans-serif;cursor:pointer}
     .gg-seed-label:hover{background:var(--gg-hover,rgba(138,180,248,.08))}
     .gg-seed-toggle{color:var(--gg-accent,#8ab4f8);font-weight:500}
     .gg-seed-tail{white-space:pre-wrap;align-self:flex-end}
@@ -259,7 +259,7 @@ function injectPageStyles() {
   document.head.appendChild(st);
 }
 
-/* ---------------- syncing turns sent directly in Gemini ---------------- */
+/* ---------------- syncing turns sent directly in the site's chat ---------------- */
 
 let wasGenerating = false;
 let nativeNodeId = null;

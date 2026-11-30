@@ -1,5 +1,9 @@
 // Builds the extension for each browser from the same source.
 //
+// The AI chat sites it runs on come from src/providers/index.js: their pages become the
+// manifest's host permissions and content-script matches, and their frame-blocking headers
+// become declarativeNetRequest rules (rules.json).
+//
 //   dist/           Chrome, Edge, Brave… (chrome://extensions → Load unpacked). Kept at this path so
 //                   an unpacked copy keeps its extension id, and with it the graphs it has stored.
 //   dist-firefox/   Firefox 140+ (Manifest V3 with an event-page background script).
@@ -10,8 +14,9 @@
 
 import * as esbuild from 'esbuild';
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { PROVIDERS } from './src/providers/index.js';
 
-const FIREFOX_ID = 'gemini-graph-view@mdarabiassistant.github.io';
+const FIREFOX_ID = 'ai-chat-graph@mdarabiassistant.github.io';
 
 const TARGETS = {
   chrome: { outdir: 'dist', esTarget: 'chrome120' },
@@ -31,6 +36,9 @@ const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
 function manifestFor(name) {
   const m = JSON.parse(readFileSync('static/manifest.json', 'utf8'));
   m.version = version;
+  const matches = PROVIDERS.flatMap(p => p.matches);
+  m.host_permissions = matches;
+  for (const cs of m.content_scripts) cs.matches = matches;
   if (name === 'firefox') {
     delete m.minimum_chrome_version;
     // Firefox runs MV3 backgrounds as event pages, not service workers.
@@ -75,12 +83,31 @@ function optionsFor(name) {
   return options;
 }
 
+/**
+ * Each site refuses to load inside a frame on its own page (X-Frame-Options and the like).
+ * Branches run in hidden frames inside the user's tab, so remove those headers, but only for
+ * frames of that site that the site's own page opened.
+ */
+function frameRules() {
+  return PROVIDERS.filter(p => p.frameBlockingHeaders?.length).map((p, i) => ({
+    id: i + 1,
+    priority: 1,
+    action: { type: 'modifyHeaders', responseHeaders: p.frameBlockingHeaders.map(header => ({ header, operation: 'remove' })) },
+    condition: {
+      urlFilter: `||${new URL(p.origin).host}/`,
+      resourceTypes: ['sub_frame'],
+      initiatorDomains: [new URL(p.origin).host],
+    },
+  }));
+}
+
 function prepare(name) {
   const { outdir } = TARGETS[name];
   rmSync(outdir, { recursive: true, force: true });
   mkdirSync(outdir, { recursive: true });
   cpSync('static', outdir, { recursive: true });
   writeFileSync(`${outdir}/manifest.json`, JSON.stringify(manifestFor(name), null, 2) + '\n');
+  writeFileSync(`${outdir}/rules.json`, JSON.stringify(frameRules(), null, 2) + '\n');
 }
 
 for (const name of names) {

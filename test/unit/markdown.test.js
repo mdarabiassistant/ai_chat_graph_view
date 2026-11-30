@@ -1,11 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseHTML } from 'linkedom';
-import { htmlToMarkdown } from '../../src/gemini/markdown.js';
+import { htmlToMarkdown } from '../../src/page/markdown.js';
+import { MARKDOWN_SKIP } from '../../src/providers/gemini/selectors.js';
 
 const md = html => {
   const { document } = parseHTML(`<!doctype html><html><body><div id="r">${html}</div></body></html>`);
-  return htmlToMarkdown(document.getElementById('r'));
+  return htmlToMarkdown(document.getElementById('r'), MARKDOWN_SKIP);
 };
 
 test('paragraphs, emphasis, inline code, links', () => {

@@ -55,10 +55,18 @@ test('effective history flattens forks and embeds merge context', () => {
 });
 
 test('fork prompt round-trips through the seed marker', () => {
-  const p = buildForkPrompt({ history: msgs(['hello', 'hi']), prompt: 'what next?', sourceTitle: 'Kickoff' });
+  const p = buildForkPrompt({ history: msgs(['hello', 'hi']), prompt: 'what next?', sourceTitle: 'Kickoff', assistant: 'Gemini' });
   assert.ok(isSeed(p));
   assert.equal(seedTail(p), 'what next?');
   assert.match(p, /User: hello\n\nGemini: hi/);
+  assert.match(p, /between me \(User\) and you \(Gemini\)/);
+  // Another site's name labels its turns; without one, a neutral label is used.
+  assert.match(buildForkPrompt({ history: msgs(['hello', 'hi']), prompt: 'q', assistant: 'ChatGPT' }), /User: hello\n\nChatGPT: hi/);
+  assert.match(buildForkPrompt({ history: msgs(['hello', 'hi']), prompt: 'q' }), /User: hello\n\nAssistant: hi/);
+  // Chats created before the project was renamed still count as seeded.
+  const old = p.replace(SEED_MARKER, '[Gemini Graph · context]');
+  assert.ok(isSeed(old));
+  assert.equal(seedTail(old), 'what next?');
   assert.equal(buildForkPrompt({ history: [], prompt: 'plain' }), 'plain', 'no history → no seed');
   const mp = buildMergePrompt({ sources: [{ title: 'A', messages: msgs(['x', 'y']) }, { title: 'B', messages: [] }], instruction: 'merge them' });
   assert.ok(isSeed(mp));

@@ -3,6 +3,7 @@ dist/
 test-results/
 playwright-report/
 *.gemini-graph.json
+*.ai-chat-graph.json
 .DS_Store
 dist-firefox/
 dist-safari/

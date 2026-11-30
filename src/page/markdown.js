@@ -1,12 +1,13 @@
-// Convert a rendered Gemini reply (HTML) back into Markdown, so replies can be stored,
-// shown in the graph, and passed to other chats as context.
+// Convert a rendered reply (HTML) back into Markdown, so replies can be stored, shown in the
+// graph, and passed to other chats as context. Works for any provider; each one lists the
+// elements to leave out (buttons, citations…) in its selectors file.
 
-import { MARKDOWN_SKIP } from './selectors.js';
+import { site } from '../providers/active.js';
 
 const BLOCK_WRAP = s => '\n\n' + s.trim() + '\n\n';
 
-export function htmlToMarkdown(root) {
-  const out = conv(root, { pre: false });
+export function htmlToMarkdown(root, skip = site.markdownSkip) {
+  const out = conv(root, { pre: false, skip });
   return out
     .replace(/[ \t]+\n/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
@@ -22,7 +23,7 @@ function conv(node, ctx) {
   }
   if (node.nodeType !== 1 && node.nodeType !== 11 && node.nodeType !== 9) return '';
   const el = node;
-  if (el.nodeType === 1 && el.matches?.(MARKDOWN_SKIP)) return '';
+  if (el.nodeType === 1 && ctx.skip && el.matches?.(ctx.skip)) return '';
   const tag = el.nodeType === 1 ? el.tagName.toLowerCase() : '#fragment';
   const kids = (c = ctx) => [...el.childNodes].map(k => conv(k, c)).join('');
 

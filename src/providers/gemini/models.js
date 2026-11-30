@@ -8,7 +8,7 @@
 // them it makes that overlay invisible, so nothing flashes on screen.
 
 import { SELECTORS } from './selectors.js';
-import { sleep } from '../core/util.js';
+import { sleep } from '../../core/util.js';
 
 const OPEN_TIMEOUT = 2500;
 const THINKING_GROUP = /think|reason|effort|depth/i;

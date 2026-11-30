@@ -2,20 +2,39 @@
 // concurrent writers (the UI in several tabs, the service worker finishing jobs) touch
 // small records instead of rewriting one big graph object.
 
+import { DEFAULT_PROVIDER_ID } from '../providers/index.js';
+
 export const NODE_PREFIX = 'node:';
 
 export const DEFAULT_SETTINGS = {
   workerHost: 'auto', // 'auto' | 'frame' | 'tab'
   maxParallel: 3,
   smartGist: true,
-  frameBroken: false, // set when hidden frames fail to load Gemini; 'auto' then uses tabs
-  // Model and thinking level for every new Gemini chat, by their label in Gemini's model
-  // menu ('' = whatever Gemini picks). Applies to new nodes, forks and merges.
+  frameBroken: false, // set when hidden frames fail to load the site; 'auto' then uses tabs
+  sites: {},          // provider id → settings for that site (see SITE_DEFAULTS)
+};
+
+/** Settings that differ per chat site, because each site has its own models and menus. */
+export const SITE_DEFAULTS = {
+  // Model and thinking level for every new chat, by their label in the site's model menu
+  // ('' = whatever the site picks). Applies to new nodes, forks and merges.
   newChatModel: '',
   newChatThinking: '',
-  newChatNative: true,  // also apply when the user starts a new chat in Gemini's own UI
-  pickerChoices: [],    // last list read from Gemini's model menu (for the settings dropdowns)
+  newChatNative: true,  // also apply when the user starts a new chat in the site's own UI
+  pickerChoices: [],    // last list read from the site's model menu (for the settings dropdowns)
 };
+
+/** Settings for one site. Versions before multi-site support kept Gemini's at the top level. */
+export function siteSettings(settings, providerId) {
+  const legacy = {};
+  if ((providerId || DEFAULT_PROVIDER_ID) === DEFAULT_PROVIDER_ID) {
+    for (const k of Object.keys(SITE_DEFAULTS)) if (k in (settings || {})) legacy[k] = settings[k];
+  }
+  return { ...SITE_DEFAULTS, ...legacy, ...(settings?.sites?.[providerId] || {}) };
+}
+
+/** Which site a graph belongs to (graphs saved before multi-site support are Gemini's). */
+export const graphProvider = g => g?.provider || DEFAULT_PROVIDER_ID;
 
 const local = () => chrome.storage.local;
 
@@ -80,6 +99,12 @@ export const store = {
   async setSettings(patch) {
     const cur = await store.getSettings();
     await local().set({ settings: { ...cur, ...patch } });
+  },
+
+  async setSiteSettings(providerId, patch) {
+    const cur = await store.getSettings();
+    const sites = { ...cur.sites, [providerId]: { ...siteSettings(cur, providerId), ...patch } };
+    await local().set({ settings: { ...cur, sites } });
   },
 
   /** Calls cb({ nodes: {id: node|null}, graphs?, settings? }) for every change, from any context. */

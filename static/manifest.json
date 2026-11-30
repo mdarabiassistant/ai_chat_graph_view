@@ -1,29 +1,51 @@
 {
   "manifest_version": 3,
-  "name": "Gemini Graph",
-  "version": "0.1.0",
-  "description": "Explore Gemini as a graph: fork chats, merge branches, and run several directions at once.",
+  "name": "AI Chat Graph",
+  "version": "0.2.0",
+  "description": "A graph view for AI chats: fork a conversation, run branches in parallel, and merge them back.",
   "minimum_chrome_version": "120",
-  "permissions": ["storage", "unlimitedStorage", "alarms", "declarativeNetRequest"],
-  "host_permissions": ["https://gemini.google.com/*"],
-  "background": { "service_worker": "background.js" },
+  "permissions": [
+    "storage",
+    "unlimitedStorage",
+    "alarms",
+    "declarativeNetRequest"
+  ],
+  "host_permissions": [],
+  "background": {
+    "service_worker": "background.js"
+  },
   "content_scripts": [
     {
-      "matches": ["https://gemini.google.com/*"],
-      "js": ["page-hook.js"],
+      "matches": [],
+      "js": [
+        "page-hook.js"
+      ],
       "run_at": "document_start",
       "all_frames": true,
       "world": "MAIN"
     },
     {
-      "matches": ["https://gemini.google.com/*"],
-      "js": ["content.js"],
+      "matches": [],
+      "js": [
+        "content.js"
+      ],
       "run_at": "document_idle",
       "all_frames": true
     }
   ],
   "declarative_net_request": {
-    "rule_resources": [{ "id": "worker_frames", "enabled": true, "path": "rules.json" }]
+    "rule_resources": [
+      {
+        "id": "worker_frames",
+        "enabled": true,
+        "path": "rules.json"
+      }
+    ]
   },
-  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" }
+  "icons": {
+    "16": "icons/16.png",
+    "32": "icons/32.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  }
 }

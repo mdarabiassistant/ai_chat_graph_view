@@ -1,29 +1,33 @@
 // Runs in the page's own JavaScript world (manifest "world": "MAIN") at document_start.
 // Browsers without "world" support (Safari) run it in the extension's isolated world instead,
 // where it can't see the page's requests; then it only does (2), and the extension tells that
-// a reply has finished from the page alone (see gemini/worker.js).
+// a reply has finished from the page alone (see content/worker.js).
 //
-// 1. Watches Gemini's streaming request (StreamGenerate) so the extension knows exactly when
-//    a reply has finished arriving, even if the page hasn't finished rendering it.
+// 1. Watches the site's streaming reply request (each provider names it in `replyStream`) so
+//    the extension knows exactly when a reply has finished arriving, even if the page hasn't
+//    finished rendering it.
 // 2. Performs in-app (SPA) navigation on request, so opening a chat doesn't reload the page
 //    and kill branches that are generating in hidden frames.
 //
 // It only posts small status messages to the extension's content script; it never reads
 // or forwards request or response bodies.
 
+import { providerForUrl } from '../providers/index.js';
+
 (() => {
   if (window.__ggPageHook) return;
+  const provider = providerForUrl(location.href);
+  if (!provider) return;
   window.__ggPageHook = true;
   // Extension APIs exist only in the isolated world; the page's world has no runtime id.
   const isolated = !!(globalThis.browser?.runtime?.id || globalThis.chrome?.runtime?.id);
   document.documentElement.dataset.ggHook = isolated ? 'page-only' : 'network';
-  if (!isolated) watchStreams();
+  if (!isolated && provider.replyStream) watchStreams(new RegExp(provider.replyStream));
   handleNavigation();
 })();
 
-/** (1) Report when Gemini's reply stream starts and ends. */
-function watchStreams() {
-  const STREAM = /StreamGenerate/;
+/** (1) Report when the site's reply stream starts and ends. */
+function watchStreams(STREAM) {
   let active = 0;
   const post = (phase, extra = {}) => window.postMessage({ __gg: 'net', phase, active, ...extra }, location.origin);
 

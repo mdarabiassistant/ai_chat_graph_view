@@ -5,7 +5,7 @@
 <title>Gemini</title>
 <!--
   Stand-in for gemini.google.com used by the end-to-end tests. It reproduces the parts of
-  Gemini's markup the extension depends on (see src/gemini/selectors.js): the Quill prompt box
+  Gemini's markup the extension depends on (see src/providers/gemini/selectors.js): the Quill prompt box
   inside <rich-textarea>, the send/stop button, conversation turns, reply action bars, the
   sidebar, URL changes to /app/<id> after the first reply starts, the StreamGenerate request, and
   a Material-style model menu (modes plus a "Thinking level" submenu) drawn in an overlay.
@@ -59,7 +59,7 @@
 <div class="cdk-overlay-container"></div>
 <script>
 (() => {
-  const SEED = '[Gemini Graph · context]';
+  const SEED = '[AI Chat Graph · context]';
   const chat = document.getElementById('chat');
   const editor = document.querySelector('.ql-editor');
   const send = document.querySelector('.send-button');

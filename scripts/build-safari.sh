@@ -4,17 +4,17 @@
 #
 # The app is ad-hoc signed, not signed with an Apple Developer ID, so Safari only loads it after
 # turning on "Allow unsigned extensions" (see README → Install → Safari).
-# Output: release/gemini-graph-safari-macos-v<version>.zip
+# Output: release/ai-chat-graph-safari-macos-v<version>.zip
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-APP_NAME="Gemini Graph"
+APP_NAME="AI Chat Graph"
 # The converter names the app <prefix>.<App-Name> and the extension <this>.Extension, so this
 # must already end in the app name for the extension id to sit under the app id.
-BUNDLE_ID="io.github.mdarabiassistant.Gemini-Graph"
+BUNDLE_ID="io.github.mdarabiassistant.AI-Chat-Graph"
 VERSION="$(node -p "require('./package.json').version")"
 WORK="build/safari"
-OUT="release/gemini-graph-safari-macos-v${VERSION}.zip"
+OUT="release/ai-chat-graph-safari-macos-v${VERSION}.zip"
 
 [ -f dist-safari/manifest.json ] || { echo "dist-safari/ is missing; run: node build.mjs --target=safari" >&2; exit 1; }
 rm -rf "$WORK"

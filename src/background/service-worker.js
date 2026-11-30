@@ -1,15 +1,18 @@
 // Background service worker: the job coordinator.
 //
-// A "job" sends one prompt to Gemini for one node. The UI (content script in a Gemini tab)
-// asks for a job; this worker queues it, opens a worker (a hidden frame inside that tab, or a
-// background tab if frames don't work), hands the worker its prompt, relays streaming
-// progress to every open Gemini tab, and writes the result into the node's stored record.
+// A "job" sends one prompt to an AI chat site for one node. The UI (content script in a tab of
+// that site) asks for a job; this worker queues it, opens a worker (a hidden frame inside that
+// tab, or a background tab if frames don't work), hands the worker its prompt, relays streaming
+// progress to every open chat tab, and writes the result into the node's stored record.
 //
 // Jobs are mirrored to chrome.storage.session so a service-worker restart doesn't lose them.
 
-import { store } from '../core/store.js';
+import { store, siteSettings } from '../core/store.js';
 import { uid } from '../core/util.js';
-import { conversationUrl, ORIGIN } from '../gemini/urls.js';
+import { PROVIDERS, providerById } from '../providers/index.js';
+
+/** The site's name for messages, e.g. "Gemini". */
+const siteName = job => providerById(job.provider)?.name || 'The chat site';
 
 const FRAME_HELLO_TIMEOUT = 30000;
 const TAB_HELLO_TIMEOUT = 60000;
@@ -44,18 +47,21 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
 });
 
 async function startJob(spec, ownerTab) {
-  if (!ownerTab) throw new Error('Jobs must be started from a Gemini tab.');
+  const provider = providerById(spec.provider);
+  if (!provider) throw new Error(`Unknown chat site "${spec.provider}".`);
+  if (!ownerTab) throw new Error(`Jobs must be started from a ${provider.name} tab.`);
   for (const j of jobs.values()) if (j.nodeId === spec.nodeId) return { error: 'This node is already generating.' };
-  const settings = await store.getSettings();
+  const site = siteSettings(await store.getSettings(), provider.id);
   const job = {
     jobId: uid('j'),
+    provider: provider.id,
     nodeId: spec.nodeId,
     prompt: spec.prompt,
     conversationId: spec.conversationId || null,
-    url: conversationUrl(spec.accountPath, spec.conversationId),
+    url: provider.conversationUrl(spec.accountPath, spec.conversationId),
     smartGist: spec.smartGist !== false,
     // Model and thinking level for a new chat (a reply in an existing chat keeps that chat's).
-    defaults: spec.conversationId ? null : { model: settings.newChatModel, thinking: settings.newChatThinking },
+    defaults: spec.conversationId ? null : { model: site.newChatModel, thinking: site.newChatThinking },
     ownerTabId: ownerTab.id,
     ownerWindowId: ownerTab.windowId,
     ownerIndex: ownerTab.index,
@@ -76,7 +82,7 @@ async function stopJob(nodeId) {
     ports.get(job.jobId).postMessage({ t: 'stop' });
     return true;
   }
-  await fail(job, 'Stopped before Gemini started replying.');
+  await fail(job, `Stopped before ${siteName(job)} started replying.`);
   return true;
 }
 
@@ -111,7 +117,7 @@ async function launch(job, settings) {
       await saveJobs();
     }
   } catch {
-    await fail(job, 'The Gemini tab that started this branch is no longer open.');
+    await fail(job, `The ${siteName(job)} tab that started this branch is no longer open.`);
   }
 }
 
@@ -216,7 +222,7 @@ chrome.runtime.onConnect.addListener(port => {
       // Give a restarted worker a moment to resume before deciding it is gone.
       if (!jobs.has(job.jobId) || ports.get(job.jobId)) return;
       if ((job.phase === 'loading' || job.phase === 'model') && (job.retries || 0) < 1) await requeue(job);
-      else await fail(job, 'The hidden Gemini page running this branch was closed (the tab was reloaded or closed). Retry to send again.');
+      else await fail(job, `The hidden ${siteName(job)} page running this branch was closed (the tab was reloaded or closed). Retry to send again.`);
     }, 4000);
   });
 });
@@ -226,9 +232,9 @@ chrome.runtime.onConnect.addListener(port => {
 chrome.tabs.onRemoved.addListener(async tabId => {
   await loadJobs();
   for (const job of [...jobs.values()]) {
-    if (job.host === 'frame' && job.ownerTabId === tabId) await fail(job, 'The Gemini tab running this branch was closed. Retry to send again.');
+    if (job.host === 'frame' && job.ownerTabId === tabId) await fail(job, `The ${siteName(job)} tab running this branch was closed. Retry to send again.`);
     else if (job.host === 'tab' && job.workerTabId === tabId && jobs.has(job.jobId)) await fail(job, 'The background tab running this branch was closed. Retry to send again.');
-    else if (job.state === 'queued' && job.ownerTabId === tabId) await fail(job, 'The Gemini tab that queued this branch was closed.');
+    else if (job.state === 'queued' && job.ownerTabId === tabId) await fail(job, `The ${siteName(job)} tab that queued this branch was closed.`);
   }
 });
 
@@ -247,14 +253,14 @@ async function watchdog() {
   const now = Date.now();
   for (const job of [...jobs.values()]) {
     if (job.state === 'opening' && job.host === 'frame' && now - job.openedAt > FRAME_HELLO_TIMEOUT) {
-      // Gemini refused to load inside a frame. Remember that and use background tabs from now on.
+      // The site refused to load inside a frame. Remember that and use background tabs from now on.
       const s = await store.getSettings();
       if (s.workerHost === 'auto') await store.setSettings({ frameBroken: true });
       await requeue(job, 'tab');
     } else if (job.state === 'opening' && job.host === 'tab' && now - job.openedAt > TAB_HELLO_TIMEOUT) {
-      await fail(job, 'Gemini did not load in the background tab. Are you signed in?');
+      await fail(job, `${siteName(job)} did not load in the background tab. Are you signed in?`);
     } else if (job.state === 'running' && now - (job.lastBeat || job.openedAt) > BEAT_TIMEOUT) {
-      await fail(job, 'Lost contact with the Gemini page running this branch. Retry to send again.');
+      await fail(job, `Lost contact with the ${siteName(job)} page running this branch. Retry to send again.`);
     }
   }
   ensureWatchdog();
@@ -263,7 +269,7 @@ async function watchdog() {
 /* ---------------- broadcast to UI tabs ---------------- */
 
 async function broadcast(msg) {
-  const tabs = await chrome.tabs.query({ url: ORIGIN + '/*' });
+  const tabs = await chrome.tabs.query({ url: PROVIDERS.flatMap(p => p.matches) });
   for (const t of tabs) chrome.tabs.sendMessage(t.id, msg, { frameId: 0 }).catch(() => {});
 }
 

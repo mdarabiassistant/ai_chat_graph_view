@@ -1,7 +1,7 @@
 // Builds every browser target and writes ready-to-install archives to release/:
-//   gemini-graph-chrome-v<version>.zip        unzip, then chrome://extensions → Load unpacked
-//   gemini-graph-firefox-v<version>.zip       unsigned Firefox build (the release workflow signs it)
-//   gemini-graph-safari-macos-v<version>.zip  macOS app; built only on macOS with Xcode
+//   ai-chat-graph-chrome-v<version>.zip        unzip, then chrome://extensions → Load unpacked
+//   ai-chat-graph-firefox-v<version>.zip       unsigned Firefox build (the release workflow signs it)
+//   ai-chat-graph-safari-macos-v<version>.zip  macOS app; built only on macOS with Xcode
 // Usage: node scripts/package.mjs [--skip-safari]
 
 import { execFileSync } from 'node:child_process';
@@ -23,7 +23,7 @@ function zipDir(dir, name) {
   console.log('Packaged', `release/${name}`);
 }
 
-zipDir('dist', `gemini-graph-chrome-v${version}.zip`);
-zipDir('dist-firefox', `gemini-graph-firefox-v${version}.zip`);
+zipDir('dist', `ai-chat-graph-chrome-v${version}.zip`);
+zipDir('dist-firefox', `ai-chat-graph-firefox-v${version}.zip`);
 if (skipSafari) console.log('Skipped Safari (needs macOS with Xcode).');
 else run('bash', ['scripts/build-safari.sh']);

@@ -6,6 +6,7 @@ import { ic, kindIcon, chipHTML, metaText } from './render.js';
 import { esc, clip, mdToPlain, norm } from '../core/util.js';
 import { tidyLayout, inherited, transcript } from '../core/graph.js';
 import { openMerge } from './merge-dialog.js';
+import { site } from '../providers/active.js';
 
 const CARD_W = 276;
 const els = new Map(); // nodeId → card element
@@ -83,7 +84,7 @@ function bodyOf(n) {
     const t = mdToPlain(S.live.get(n.id)?.partial || '');
     return ['', t ? esc(t.length > 210 ? '…' + t.slice(-210) : t) + '<span class="cursor"></span>' : '<span class="shimmer">Thinking…</span>'];
   }
-  if (n.status === 'error') return ['err', '<b>Gemini stopped before finishing.</b> ' + esc(n.error || '')];
+  if (n.status === 'error') return ['err', `<b>${esc(site.name)} stopped before finishing.</b> ` + esc(n.error || '')];
   return ['', esc(n.gist || '(no reply yet)')];
 }
 

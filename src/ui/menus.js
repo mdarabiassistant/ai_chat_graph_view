@@ -4,10 +4,10 @@ import { S, $, toast, currentGraph } from './state.js';
 import * as A from './actions.js';
 import { ic } from './render.js';
 import { esc, clip } from '../core/util.js';
-import { store } from '../core/store.js';
+import { store, siteSettings } from '../core/store.js';
 import { summarizerStatus, prepareSummarizer } from '../core/gist.js';
-import * as G from '../gemini/dom.js';
-import { readChoices, pickerButtons } from '../gemini/picker.js';
+import * as G from '../page/dom.js';
+import { site } from '../providers/active.js';
 
 let openMenu = null;
 
@@ -48,7 +48,7 @@ export function closeMenu() {
 }
 
 function graphsMenu() {
-  const list = Object.values(S.graphs).sort((a, b) => a.title.localeCompare(b.title));
+  const list = A.siteGraphs().sort((a, b) => a.title.localeCompare(b.title));
   const counts = new Map();
   for (const n of S.nodes.values()) counts.set(n.graphId, (counts.get(n.graphId) || 0) + 1);
   return `<div class="mlabel">Graphs</div>` +
@@ -61,7 +61,7 @@ function graphsMenu() {
 
 function moreMenu() {
   const unmapped = S.convId && ![...S.nodes.values()].some(n => n.conversationId === S.convId);
-  return (unmapped ? `<button class="mitem" data-m="import">${ic('addchat')}<span>Add the open Gemini chat</span></button>` : '') +
+  return (unmapped ? `<button class="mitem" data-m="import">${ic('addchat')}<span>Add the open ${esc(site.name)} chat</span></button>` : '') +
     `<button class="mitem" data-m="export">${ic('download')}<span>Export graph (JSON)</span></button>
      <button class="mitem" data-m="importFile">${ic('upload')}<span>Import graph…</span></button>
      <div class="msep"></div>
@@ -85,7 +85,7 @@ async function onMenuClick(e) {
       const g0 = currentGraph();
       if (!g0) return;
       const count = [...S.nodes.values()].filter(n => n.graphId === g0.id).length;
-      if (await confirmDialog(`Delete “${esc(g0.title)}”?`, `This removes the graph and its ${count} node${count === 1 ? '' : 's'} from the extension. The Gemini chats stay in your Gemini history. This can't be undone.`, 'Delete graph')) {
+      if (await confirmDialog(`Delete “${esc(g0.title)}”?`, `This removes the graph and its ${count} node${count === 1 ? '' : 's'} from the extension. The ${esc(site.name)} chats stay in your ${esc(site.name)} history. This can't be undone.`, 'Delete graph')) {
         await A.deleteGraph(g0.id);
       }
       break;
@@ -128,42 +128,72 @@ let choicesState = 'idle'; // 'idle' | 'reading' | 'failed'
 async function openSettings() {
   $('#settingsModal').classList.add('on');
   await renderSettings();
-  // First time: fill the model dropdowns from Gemini's menu.
-  if (!S.settings.pickerChoices?.length && pickerButtons().length) await refreshChoices();
+  // First time: fill the model dropdowns from the site's menu.
+  if (site.models && !mine().pickerChoices.length && site.models.pickerButtons().length) await refreshChoices();
 }
 
-/** Read the model and thinking choices from Gemini's model menu on this page. */
+/** This site's settings (model names differ between sites). */
+const mine = () => siteSettings(S.settings, site.id);
+
+async function setMine(patch) {
+  S.settings = { ...S.settings, sites: { ...S.settings.sites, [site.id]: { ...mine(), ...patch } } };
+  await store.setSiteSettings(site.id, patch);
+}
+
+/** Read the model and thinking choices from the site's model menu on this page. */
 async function refreshChoices() {
   choicesState = 'reading';
   await renderSettings();
   try {
-    const list = await readChoices();
+    const list = await site.models.readChoices();
     choicesState = list.length ? 'idle' : 'failed';
-    if (list.length) {
-      S.settings = { ...S.settings, pickerChoices: list };
-      await store.setSettings({ pickerChoices: list });
-    }
+    if (list.length) await setMine({ pickerChoices: list });
   } catch {
     choicesState = 'failed';
   }
   if ($('#settingsModal').classList.contains('on')) await renderSettings();
 }
 
-/** <option>s for one setting: Gemini's default, each choice of that kind, and the saved value. */
+/** <option>s for one setting: the site's default, each choice of that kind, and the saved value. */
 function choiceOptions(kind, current) {
-  const list = (S.settings.pickerChoices || []).filter(c => !c.submenu && c.kind === kind);
+  const list = (mine().pickerChoices || []).filter(c => !c.submenu && c.kind === kind);
   const opt = (value, label, extra = '') => `<option value="${esc(value)}" ${value === current ? 'selected' : ''} ${extra}>${esc(label)}</option>`;
-  const out = [opt('', 'Gemini’s default (no change)')];
+  const out = [opt('', `${site.name}’s default (no change)`)];
   for (const c of list) {
     const name = kind === 'model' && c.path.length > 1 ? c.path.join(' › ') : c.title;
     out.push(opt(c.title, `${name}${c.desc ? ' — ' + clip(c.desc, 46) : ''}${c.disabled ? ' (not available)' : ''}`, c.disabled && c.title !== current ? 'disabled' : ''));
   }
-  if (current && !list.some(c => c.title === current)) out.push(opt(current, `${current} (not in Gemini’s menu now)`));
+  if (current && !list.some(c => c.title === current)) out.push(opt(current, `${current} (not in ${site.name}’s menu now)`));
   return { html: out.join(''), count: list.length };
+}
+
+/** "New chats" section: only for sites whose adapter can drive a model menu. */
+function newChatsSection() {
+  if (!site.models) return '';
+  const s = mine();
+  const name = site.name;
+  const models = choiceOptions('model', s.newChatModel);
+  const levels = choiceOptions('thinking', s.newChatThinking);
+  const choicesNote = choicesState === 'reading' ? `Reading ${name}’s model menu…`
+    : choicesState === 'failed' ? `Couldn’t read ${name}’s model menu on this page. Open a ${name} chat and try again, or check the compatibility list below.`
+    : models.count ? `Choices come from ${name}’s model menu${levels.count ? '' : ', which has no separate thinking-level control'}.`
+    : `Read the choices from ${name}’s model menu to pick from them.`;
+  return `
+    <section>
+      <h4>New chats</h4>
+      <label class="field"><span>Model</span>
+        <select data-site="newChatModel">${models.html}</select></label>
+      <label class="field"><span>Thinking level</span>
+        <select data-site="newChatThinking" ${levels.count || s.newChatThinking ? '' : 'disabled'}>${levels.html}</select></label>
+      <label class="check"><input type="checkbox" data-site="newChatNative" ${s.newChatNative ? 'checked' : ''}><span>Also when I start a new chat in ${esc(name)} itself</span></label>
+      <p class="note">Used for every new node, fork and merge (each one starts a new ${esc(name)} chat). Replies in an existing chat keep that chat’s model.
+        ${esc(choicesNote)} <button class="link" data-act="readChoices" ${choicesState === 'reading' ? 'disabled' : ''}>Read choices from ${esc(name)}</button></p>
+    </section>`;
 }
 
 async function renderSettings() {
   const s = S.settings;
+  const name = esc(site.name);
   const sum = await summarizerStatus();
   const p = G.probe();
   const row = (ok, label, detail = '') => `<li class="${ok ? 'ok' : 'bad'}">${ic(ok ? 'check' : 'close')}<span>${label}${detail ? ` <small>${detail}</small>` : ''}</span></li>`;
@@ -174,23 +204,7 @@ async function renderSettings() {
     unavailable: 'Not supported on this device. Gists use the first sentences of each reply.',
     unsupported: 'Not available in this Chrome version. Gists use the first sentences of each reply.',
   }[sum] || sum;
-  const models = choiceOptions('model', s.newChatModel);
-  const levels = choiceOptions('thinking', s.newChatThinking);
-  const choicesNote = choicesState === 'reading' ? 'Reading Gemini’s model menu…'
-    : choicesState === 'failed' ? 'Couldn’t read Gemini’s model menu on this page. Open a Gemini chat and try again, or check the compatibility list below.'
-    : models.count ? `Choices come from Gemini’s model menu${levels.count ? '' : ', which has no separate thinking-level control'}.`
-    : 'Read the choices from Gemini’s model menu to pick from them.';
-  $('#settingsBody').innerHTML = `
-    <section>
-      <h4>New chats</h4>
-      <label class="field"><span>Model</span>
-        <select data-set="newChatModel">${models.html}</select></label>
-      <label class="field"><span>Thinking level</span>
-        <select data-set="newChatThinking" ${levels.count || s.newChatThinking ? '' : 'disabled'}>${levels.html}</select></label>
-      <label class="check"><input type="checkbox" data-set="newChatNative" ${s.newChatNative ? 'checked' : ''}><span>Also when I start a new chat in Gemini itself</span></label>
-      <p class="note">Used for every new node, fork and merge (each one starts a new Gemini chat). Replies in an existing chat keep that chat’s model.
-        ${esc(choicesNote)} <button class="link" data-act="readChoices" ${choicesState === 'reading' ? 'disabled' : ''}>Read choices from Gemini</button></p>
-    </section>
+  $('#settingsBody').innerHTML = `${newChatsSection()}
     <section>
       <h4>Running branches</h4>
       <label class="field"><span>Where branches run</span>
@@ -199,18 +213,18 @@ async function renderSettings() {
           <option value="frame" ${s.workerHost === 'frame' ? 'selected' : ''}>Hidden frames in this tab</option>
           <option value="tab" ${s.workerHost === 'tab' ? 'selected' : ''}>Background tabs</option>
         </select></label>
-      ${s.frameBroken && s.workerHost === 'auto' ? `<p class="note">Hidden frames didn't load Gemini last time, so background tabs are used. <button class="link" data-act="resetFrames">Try frames again</button></p>` : ''}
+      ${s.frameBroken && s.workerHost === 'auto' ? `<p class="note">Hidden frames didn't load ${name} last time, so background tabs are used. <button class="link" data-act="resetFrames">Try frames again</button></p>` : ''}
       <label class="field"><span>Branches generating at once</span>
         <select data-set="maxParallel">${[1, 2, 3, 4, 5].map(k => `<option ${s.maxParallel === k ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
-      <p class="note">Each running branch is a full Gemini page, so more at once uses more memory.</p>
+      <p class="note">Each running branch is a full ${name} page, so more at once uses more memory.</p>
     </section>
     <section>
       <h4>Node gists</h4>
-      <label class="check"><input type="checkbox" data-set="smartGist" ${s.smartGist ? 'checked' : ''}><span>Summarize replies with Chrome's on-device AI</span></label>
+      <label class="check"><input type="checkbox" data-set="smartGist" ${s.smartGist ? 'checked' : ''}><span>Summarize replies with the browser’s on-device AI (Chrome)</span></label>
       <p class="note">${esc(sumText)}${sum === 'downloadable' ? ` <button class="link" data-act="download">Download now</button>` : ''}</p>
     </section>
     <section>
-      <h4>Gemini compatibility <button class="link" data-act="recheck">Check again</button></h4>
+      <h4>${name} compatibility <button class="link" data-act="recheck">Check again</button></h4>
       <ul class="probe">
         ${row(p.editor, 'Prompt box')}
         ${row(p.sendButton, 'Send / stop button')}
@@ -218,10 +232,10 @@ async function renderSettings() {
         ${row(p.modelText, 'Reply text', p.turns ? '' : 'open a chat to check')}
         ${row(p.responseActions, 'Reply action bar (for “Fork from here”)', p.turns ? '' : 'open a chat to check')}
         ${row(p.sidebar, 'Sidebar')}
-        ${row(p.modelPicker, 'Model menu (for new-chat defaults)')}
-        ${row(!!p.replyHook, 'Reply-finished detection', p.replyHook === 'page-only' ? 'from the page only; this browser can’t watch Gemini’s requests' : '')}
+        ${p.modelPicker === null ? '' : row(p.modelPicker, 'Model menu (for new-chat defaults)')}
+        ${row(!!p.replyHook, 'Reply-finished detection', p.replyHook === 'page-only' ? `from the page only; this browser can’t watch ${name}’s requests` : '')}
       </ul>
-      <p class="note">Red items mean Gemini changed its page. Selectors live in <code>src/gemini/selectors.js</code>.</p>
+      <p class="note">Red items mean ${name} changed its page. Selectors live in <code>src/providers/${esc(site.id)}/selectors.js</code>.</p>
     </section>`;
 }
 
@@ -245,6 +259,11 @@ async function onSettingsClick(e) {
 }
 
 async function onSettingsChange(e) {
+  const sk = e.target.dataset.site;
+  if (sk) {
+    await setMine({ [sk]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
+    return;
+  }
   const k = e.target.dataset.set;
   if (!k) return;
   const v = e.target.type === 'checkbox' ? e.target.checked : k === 'maxParallel' ? +e.target.value : e.target.value;

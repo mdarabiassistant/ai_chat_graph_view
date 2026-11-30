@@ -1,16 +1,20 @@
 // Every user-level operation on graphs and nodes. Views call these; they update local state
-// immediately (so the UI feels instant), persist to storage, and start Gemini jobs.
+// immediately (so the UI feels instant), persist to storage, and start chat jobs.
 
 import { S, invalidate, graphNodes, toast } from './state.js';
-import { store } from '../core/store.js';
+import { store, graphProvider } from '../core/store.js';
 import { uid, autoTitle, esc, clip } from '../core/util.js';
 import { effectiveHistory, descendants, freeSpot, childrenOf, mergeTranscript, nodeByConversation, findModelMessage } from '../core/graph.js';
 import { buildForkPrompt, buildMergePrompt } from '../core/prompts.js';
 import { makeGist } from '../core/gist.js';
-import { conversationUrl, conversationIdFromPath } from '../gemini/urls.js';
-import * as G from '../gemini/dom.js';
+import * as G from '../page/dom.js';
+import { site } from '../providers/active.js';
+import { providerById } from '../providers/index.js';
 
 const COL = 400;
+
+const EXPORT_FORMAT = 'ai-chat-graph';
+const LEGACY_EXPORT_FORMATS = ['gemini-graph']; // exports made before the project was renamed
 
 async function save(n) {
   S.nodes.set(n.id, n);
@@ -35,14 +39,20 @@ function newNode(fields) {
 
 /* ---------------- graphs ---------------- */
 
+/** Graphs that belong to the chat site open in this tab. */
+export const siteGraphs = () => Object.values(S.graphs).filter(g => graphProvider(g) === site.id);
+
+/** Storage key of the graph last shown on this site. */
+export const lastGraphKey = () => `lastGraphId:${site.id}`;
+
 export async function rememberGraph(id) {
   S.graphId = id;
-  await chrome.storage.local.set({ lastGraphId: id });
+  await chrome.storage.local.set({ [lastGraphKey()]: id });
   invalidate();
 }
 
 export async function createGraph(title = 'Untitled graph') {
-  const g = { id: uid('g'), title, createdAt: Date.now(), view: null };
+  const g = { id: uid('g'), title, provider: site.id, createdAt: Date.now(), view: null };
   S.graphs[g.id] = g;
   await store.putGraph(g);
   await rememberGraph(g.id);
@@ -50,8 +60,9 @@ export async function createGraph(title = 'Untitled graph') {
 }
 
 export async function ensureGraph() {
-  if (S.graphId && S.graphs[S.graphId]) return S.graphs[S.graphId];
-  const first = Object.values(S.graphs).sort((a, b) => b.createdAt - a.createdAt)[0];
+  const cur = S.graphs[S.graphId];
+  if (cur && graphProvider(cur) === site.id) return cur;
+  const first = siteGraphs().sort((a, b) => b.createdAt - a.createdAt)[0];
   if (first) { await rememberGraph(first.id); return first; }
   return createGraph('My graph');
 }
@@ -120,8 +131,8 @@ export async function sendPrompt(n, text) {
   const first = !n.conversationId;
   if (first && n.kind === 'fork') {
     const p = S.nodes.get(n.parents[0].id);
-    const history = p ? effectiveHistory(S.nodes, p, n.parents[0].at) : [];
-    prompt = buildForkPrompt({ history, prompt: text, sourceTitle: p?.title });
+    const history = p ? effectiveHistory(S.nodes, p, n.parents[0].at, { assistant: site.name }) : [];
+    prompt = buildForkPrompt({ history, prompt: text, sourceTitle: p?.title, assistant: site.name });
   }
   const renamed = n.status === 'draft' && /^(New chat|New branch)$/.test(n.title);
   const next = await save({
@@ -137,7 +148,7 @@ export async function sendPrompt(n, text) {
 export async function retry(n) {
   n = S.nodes.get(n.id);
   if (!n?.lastJob || n.status === 'generating') return;
-  // If Gemini already created the chat, re-send only the last message there.
+  // If the site already created the chat, re-send only the last message there.
   const lastUser = [...n.messages].reverse().find(m => m.role === 'user');
   const job = n.conversationId && lastUser
     ? { prompt: lastUser.text, conversationId: n.conversationId }
@@ -154,12 +165,12 @@ async function startJob(n) {
     res = await chrome.runtime.sendMessage({
       t: 'job:start',
       job: {
-        nodeId: n.id, prompt: n.lastJob.prompt, conversationId: n.lastJob.conversationId,
+        provider: site.id, nodeId: n.id, prompt: n.lastJob.prompt, conversationId: n.lastJob.conversationId,
         accountPath: n.accountPath || S.accountPath, smartGist: S.settings.smartGist,
       },
     });
   } catch (e) {
-    res = { error: 'The extension was updated or restarted. Reload this Gemini tab and retry.' };
+    res = { error: `The extension was updated or restarted. Reload this ${site.name} tab and retry.` };
   }
   if (!res || res.error) {
     S.live.delete(n.id);
@@ -176,8 +187,8 @@ export async function createMerge(ids, title, instruction) {
   const busy = ps.find(p => p.status === 'generating');
   if (busy) { toast(`Wait for <b>${esc(clip(busy.title, 30))}</b> to finish before merging it.`); return null; }
   if (ps.length < 2) return null;
-  const sources = ps.map(p => ({ title: p.title, messages: effectiveHistory(S.nodes, p, p.messages.length) }));
-  const prompt = buildMergePrompt({ sources, instruction });
+  const sources = ps.map(p => ({ title: p.title, messages: effectiveHistory(S.nodes, p, p.messages.length, { assistant: site.name }) }));
+  const prompt = buildMergePrompt({ sources, instruction, assistant: site.name });
   const pos = freeSpot(graphNodes(), S.sizeOf, Math.max(...ps.map(p => p.x)) + COL, ps.reduce((s, p) => s + p.y, 0) / ps.length);
   const n = await save(newNode({
     title, kind: 'merge', parents: ps.map(p => ({ id: p.id, at: p.messages.length })), ...pos,
@@ -203,7 +214,7 @@ export async function moveNodes(list) {
   await store.putNodes(list.map(n => S.nodes.get(n.id)).filter(Boolean));
 }
 
-/** Delete nodes and everything built on them (Gemini chats themselves are kept). */
+/** Delete nodes and everything built on them (the site's chats themselves are kept). */
 export async function deleteNodes(ids) {
   const all = descendants(S.nodes, ids);
   const removed = [...all].map(id => S.nodes.get(id)).filter(Boolean);
@@ -218,7 +229,7 @@ export async function deleteNodes(ids) {
   await store.removeNodes([...all]);
   const extra = removed.length - ids.length;
   toast(
-    `Removed ${removed.length} node${removed.length === 1 ? '' : 's'}${extra > 0 ? ` (including ${extra} built on ${ids.length === 1 ? 'it' : 'them'})` : ''}. The Gemini chats stay in your history.`,
+    `Removed ${removed.length} node${removed.length === 1 ? '' : 's'}${extra > 0 ? ` (including ${extra} built on ${ids.length === 1 ? 'it' : 'them'})` : ''}. The ${site.name} chats stay in your history.`,
     'Undo',
     async () => {
       const restored = removed.map(n => (n.status === 'generating' ? { ...n, status: 'error', error: 'Stopped when the node was removed. Retry to send again.' } : n));
@@ -256,7 +267,7 @@ export async function openInChat(n) {
  * right after the extension navigates, so a quick click can't act on stale state.
  */
 export function applyUrl() {
-  const conv = conversationIdFromPath(location.pathname);
+  const conv = site.conversationIdFromPath(location.pathname);
   if (conv === S.convId) return false;
   S.convId = conv;
   S.staleConv = null;
@@ -281,22 +292,23 @@ export async function navigateToConversation(n) {
 
 async function navigateInPlace(n, id) {
   const before = G.turns()[0]?.el || null;
-  const link = document.querySelector(`a[href$="/app/${CSS.escape(id)}"]`);
+  const url = site.conversationUrl(n.accountPath || S.accountPath, id);
+  const link = document.querySelector(site.conversationLinkSelector(CSS.escape(id)));
   if (link) link.click();
-  else window.postMessage({ __gg: 'navigate', url: conversationUrl(n.accountPath || S.accountPath, id) }, location.origin);
+  else window.postMessage({ __gg: 'navigate', url }, location.origin);
   for (let i = 0; i < 20; i++) {
     await new Promise(r => setTimeout(r, 200));
     const first = G.turns()[0]?.el || null;
-    if (conversationIdFromPath(location.pathname) === id && first && first !== before) return;
+    if (site.conversationIdFromPath(location.pathname) === id && first && first !== before) return;
   }
-  if (conversationIdFromPath(location.pathname) === id && G.turns().length) return;
+  if (site.conversationIdFromPath(location.pathname) === id && G.turns().length) return;
   const running = [...S.nodes.values()].some(x => x.status === 'generating');
-  const go = () => location.assign(conversationUrl(n.accountPath || S.accountPath, id));
+  const go = () => location.assign(url);
   if (!running) go();
   else toast('Opening this chat needs a page reload, which would stop branches that are generating.', 'Reload anyway', go, 9000);
 }
 
-/** Add the Gemini chat open in this tab to the current graph as a root node. */
+/** Add the chat open in this tab to the current graph as a root node. */
 export async function importCurrentChat() {
   const conv = S.convId;
   if (!conv) return null;
@@ -323,7 +335,7 @@ export async function importCurrentChat() {
   return n;
 }
 
-/** Fork from a reply shown in Gemini's own chat view. */
+/** Fork from a reply shown in the site's own chat view. */
 export async function forkFromPage(responseText) {
   applyUrl();
   let n = S.chatNodeId && S.nodes.get(S.chatNodeId);
@@ -345,11 +357,11 @@ export async function forkFromPage(responseText) {
 export function exportGraph() {
   const g = S.graphs[S.graphId];
   if (!g) return;
-  const data = { format: 'gemini-graph', version: 1, exportedAt: new Date().toISOString(), graph: g, nodes: graphNodes() };
+  const data = { format: EXPORT_FORMAT, version: 1, exportedAt: new Date().toISOString(), graph: { ...g, provider: graphProvider(g) }, nodes: graphNodes() };
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `${g.title.replace(/[^\w\- ]+/g, '').trim() || 'graph'}.gemini-graph.json`;
+  a.download = `${g.title.replace(/[^\w\- ]+/g, '').trim() || 'graph'}.ai-chat-graph.json`;
   S.root.append(a);
   a.click();
   a.remove();
@@ -359,8 +371,11 @@ export function exportGraph() {
 export async function importGraphFile(file) {
   let data;
   try { data = JSON.parse(await file.text()); } catch { toast('That file is not valid JSON.'); return; }
-  if (data?.format !== 'gemini-graph' || !Array.isArray(data.nodes)) { toast('That file is not a Gemini Graph export.'); return; }
-  const g = { id: uid('g'), title: (data.graph?.title || 'Imported graph') + ' (imported)', createdAt: Date.now(), view: data.graph?.view || null };
+  if (![EXPORT_FORMAT, ...LEGACY_EXPORT_FORMATS].includes(data?.format) || !Array.isArray(data.nodes)) { toast('That file is not an AI Chat Graph export.'); return; }
+  const provider = graphProvider(data.graph);
+  const owner = providerById(provider);
+  if (!owner) { toast('That graph was made on a chat site this version doesn’t support.'); return; }
+  const g = { id: uid('g'), title: (data.graph?.title || 'Imported graph') + ' (imported)', provider, createdAt: Date.now(), view: data.graph?.view || null };
   const ids = new Map(data.nodes.map(n => [n.id, uid('n')]));
   const nodes = data.nodes.map(n => ({
     ...n, id: ids.get(n.id), graphId: g.id,
@@ -372,6 +387,10 @@ export async function importGraphFile(file) {
   for (const n of nodes) S.nodes.set(n.id, n);
   await store.putGraph(g);
   await store.putNodes(nodes);
+  if (provider !== site.id) {
+    toast(`Imported <b>${esc(g.title)}</b>. It's a ${esc(owner.name)} graph, so it shows up when you open ${esc(owner.name)}.`, null, null, 9000);
+    return;
+  }
   await rememberGraph(g.id);
   toast(`Imported <b>${esc(g.title)}</b> with ${nodes.length} nodes.`);
 }

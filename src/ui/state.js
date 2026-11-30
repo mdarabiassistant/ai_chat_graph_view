@@ -1,7 +1,7 @@
-// UI state for the content script in a Gemini tab, plus a batched render loop.
+// UI state for the content script in a chat site's tab, plus a batched render loop.
 
 export const S = {
-  graphs: {},          // id → { id, title, createdAt, view: { tx, ty, k } }
+  graphs: {},          // id → { id, title, provider, createdAt, view: { tx, ty, k } } (every site's)
   nodes: new Map(),    // id → node record (see core/graph.js)
   settings: {},
   graphId: null,       // graph shown in the graph view
@@ -10,9 +10,9 @@ export const S = {
   pick: null,          // node id while picking merge partners
   q: '',               // node search
   chatNodeId: null,    // node the chat view is about
-  convId: null,        // Gemini conversation open in this tab
+  convId: null,        // the site's conversation open in this tab
   staleConv: null,     // open conversation that a background job has added turns to
-  accountPath: '',     // "/u/1" for a secondary Google account
+  accountPath: '',     // the site's path prefix for a secondary account ("/u/1" on Gemini)
   live: new Map(),     // nodeId → { partial, startedAt } while generating
   insCtx: false,       // inspector: inherited messages expanded
   chatCtx: false,      // draft chat panel: inherited messages expanded
@@ -29,7 +29,7 @@ export function invalidate() {
   frame = requestAnimationFrame(() => {
     frame = 0;
     for (const r of renderers) {
-      try { r(); } catch (e) { console.error('[Gemini Graph] render failed', e); }
+      try { r(); } catch (e) { console.error('[AI Chat Graph] render failed', e); }
     }
   });
 }

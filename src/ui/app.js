@@ -1,5 +1,5 @@
-// Entry point of the UI in a Gemini tab: builds the overlay (inside a shadow root so Gemini's
-// styles and ours never mix), wires every view, and keeps state in sync with storage, the
+// Entry point of the UI in a chat site's tab: builds the overlay (inside a shadow root so the
+// site's styles and ours never mix), wires every view, and keeps state in sync with storage, the
 // background service worker and the page URL.
 
 import CSS from './styles.css';
@@ -8,8 +8,8 @@ import * as A from './actions.js';
 import { store } from '../core/store.js';
 import { esc, clip } from '../core/util.js';
 import { nodeByConversation } from '../core/graph.js';
-import { conversationIdFromPath, accountPathFromPath } from '../gemini/urls.js';
-import * as G from '../gemini/dom.js';
+import * as G from '../page/dom.js';
+import { site } from '../providers/active.js';
 import { ic } from './render.js';
 import { mountGraphView, handleGraphKey, newRootFromToolbar, focusNode } from './graph-view.js';
 import { mountInspector } from './inspector.js';
@@ -18,7 +18,7 @@ import { mountChatView, showsDraftPanel, noteJobEnded } from './chat-view.js';
 import { mountMenus, renderTopbar, startGraphRename, closeMenu } from './menus.js';
 import { checkNewChatDefaults } from './new-chat-defaults.js';
 
-const SHELL = `
+const shell = name => `
 <div class="app">
   <div class="overlay" id="overlay">
     <header class="topbar">
@@ -55,7 +55,7 @@ const SHELL = `
       <div class="empty" id="empty"><div>
         <p>This graph is empty.</p>
         <div class="row"><button class="btn primary" id="emptyNew">${ic('plus')}Start a chat node</button>
-        <button class="btn ghost" id="emptyImport">${ic('addchat')}Add the open Gemini chat</button></div>
+        <button class="btn ghost" id="emptyImport">${ic('addchat')}Add the open ${name} chat</button></div>
       </div></div>
       <div class="float legend">
         <span><i class="sw draft"></i>Draft</span><span><i class="sw gen"></i>Generating</span><span><i class="sw new"></i>New</span>
@@ -90,7 +90,7 @@ const SHELL = `
       <div class="draft-top" id="draftCrumbs"></div>
       <div class="draft-scroll" id="draftScroll"><div class="chat-col" id="draftCol"></div></div>
       <div class="composer"><div class="cbox big"><textarea id="draftInput" rows="1"></textarea><button class="sendbtn" id="draftSend" title="Send">${ic('send')}</button></div>
-        <div class="disclaimer">This branch gets its own Gemini chat when you send the first message.</div></div>
+        <div class="disclaimer">This branch gets its own ${name} chat when you send the first message.</div></div>
     </section>
   </div>
 
@@ -106,9 +106,9 @@ const SHELL = `
   <div class="modal" id="mergeModal"><div class="dlg" role="dialog" aria-label="Merge branches">
     <div class="dlg-head"><span class="kind merge">${ic('merge')}</span><h3>Merge branches</h3></div>
     <div class="dlg-sec"><label>Sources</label><div class="msrc" id="mSrc"></div></div>
-    <div class="dlg-sec"><label>How should Gemini combine them?</label><div class="strats" id="mStrat"></div></div>
-    <div class="dlg-sec"><label for="mInstr">Instruction sent to Gemini</label><textarea id="mInstr" rows="3"></textarea>
-      <div class="hint">${ic('info')}<span>The merge node starts a new Gemini chat that contains each source's conversation, followed by this instruction.</span></div></div>
+    <div class="dlg-sec"><label>How should ${name} combine them?</label><div class="strats" id="mStrat"></div></div>
+    <div class="dlg-sec"><label for="mInstr">Instruction sent to ${name}</label><textarea id="mInstr" rows="3"></textarea>
+      <div class="hint">${ic('info')}<span>The merge node starts a new ${name} chat that contains each source's conversation, followed by this instruction.</span></div></div>
     <div class="dlg-sec"><label for="mTitle">Node name</label><input id="mTitle"></div>
     <div class="dlg-foot"><button class="btn ghost" id="mCancel" type="button">Cancel</button><button class="btn primary" id="mGo" type="button">${ic('merge')}Create merge node</button></div>
   </div></div>
@@ -131,17 +131,18 @@ export async function startApp() {
   S.graphs = data.graphs;
   S.nodes = data.nodes;
   S.settings = data.settings;
-  const { lastGraphId } = await chrome.storage.local.get('lastGraphId');
-  S.graphId = S.graphs[lastGraphId] ? lastGraphId : null;
-  S.convId = conversationIdFromPath(location.pathname);
-  S.accountPath = accountPathFromPath(location.pathname);
+  // The graph last shown on this site ("lastGraphId" before the extension supported several sites).
+  const saved = await chrome.storage.local.get([A.lastGraphKey(), 'lastGraphId']);
+  S.graphId = saved[A.lastGraphKey()] ?? saved.lastGraphId ?? null;
+  S.convId = site.conversationIdFromPath(location.pathname);
+  S.accountPath = site.accountPathFromPath(location.pathname);
   const savedView = sessionStorage.getItem('gg:view');
   S.view = savedView === 'chat' || savedView === 'graph' ? savedView : S.convId ? 'chat' : 'graph';
   S.chatNodeId = nodeByConversation(S.nodes, S.convId)?.id || null;
 
-  const host = document.createElement('gemini-graph');
+  const host = document.createElement('ai-chat-graph');
   const root = host.attachShadow({ mode: 'open' });
-  root.innerHTML = `<style>${CSS}</style>${SHELL}`;
+  root.innerHTML = `<style>${CSS}</style>${shell(esc(site.name))}`;
   document.documentElement.appendChild(host);
   S.root = root;
 
@@ -192,7 +193,7 @@ function wireTopbar() {
 }
 
 function wireKeyboard(host) {
-  // Keys typed inside the overlay must not reach Gemini's own shortcuts.
+  // Keys typed inside the overlay must not reach the site's own shortcuts.
   for (const type of ['keydown', 'keyup', 'keypress']) host.addEventListener(type, e => e.stopPropagation());
   host.addEventListener('keydown', e => {
     const t = e.composedPath()[0];
@@ -200,7 +201,7 @@ function wireKeyboard(host) {
     if (S.root.querySelector('.modal.on')) return;
     if (S.view === 'graph' && !e.altKey && handleGraphKey(e)) e.preventDefault();
   });
-  // Alt+G switches views from anywhere on the page (including Gemini's prompt box).
+  // Alt+G switches views from anywhere on the page (including the site's prompt box).
   window.addEventListener('keydown', e => {
     if (e.altKey && !e.metaKey && !e.ctrlKey && e.code === 'KeyG') {
       e.preventDefault();
@@ -242,7 +243,7 @@ const frames = new Map();
 function onRuntimeMessage(msg) {
   switch (msg.t) {
     case 'frame:open': {
-      // A hidden, same-origin Gemini page that runs one job. Kept laid out (not display:none)
+      // A hidden, same-origin chat page that runs one job. Kept laid out (not display:none)
       // so the browser keeps rendering it while the user works in the visible page.
       const f = document.createElement('iframe');
       f.name = 'gg-worker:' + msg.jobId;
@@ -291,10 +292,10 @@ function onRuntimeMessage(msg) {
 
 let themeCheck = 0;
 function watchPage() {
-  S.accountPath = accountPathFromPath(location.pathname);
-  // Navigating from Gemini's sidebar while the graph is showing means "show me that chat".
+  S.accountPath = site.accountPathFromPath(location.pathname);
+  // Navigating from the site's sidebar while the graph is showing means "show me that chat".
   if (A.applyUrl() && S.view === 'graph' && !A.isNavigating()) A.setView('chat');
-  // Keep Gemini's sidebar usable: the overlay starts at its right edge.
+  // Keep the site's sidebar usable: the overlay starts at its right edge.
   const left = G.sidebarRight();
   const app = $('.app');
   if (app && app._left !== left) {

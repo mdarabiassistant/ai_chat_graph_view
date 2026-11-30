@@ -1,23 +1,29 @@
-# Gemini Graph
+# AI Chat Graph
 
-> A free, open-source browser extension that adds a graph view to Gemini (gemini.google.com).
-> Each node is a Gemini chat. You can fork a node into several branches that run in parallel,
-> then merge them back. Runs in Chrome, Edge and Brave, with Firefox and Safari builds. Graphs
-> are stored only in the browser. Unofficial; not affiliated with Google.
+> A free, open-source browser extension that adds a graph view to AI chat sites. Each node is a
+> chat. You can fork a node into several branches that run in parallel, then merge them back.
+> Runs in Chrome, Edge and Brave, with Firefox and Safari builds. Graphs are stored only in the
+> browser. Unofficial; not affiliated with any AI provider.
+>
+> Supported chat sites today: Gemini (https://gemini.google.com). Other sites (ChatGPT, Claude, …)
+> need a small adapter first; see "Adding an AI chat provider" in the README.
 
 This file is written for AI agents. If a person pointed you here, they want help to install
-Gemini Graph, or to build it themselves. Follow the steps below, in order.
+AI Chat Graph, or to build it themselves. Follow the steps below, in order.
 
-Repository: https://github.com/mdarabiassistant/gemini_graph_view
-Releases:   https://github.com/mdarabiassistant/gemini_graph_view/releases/latest
-README:     https://github.com/mdarabiassistant/gemini_graph_view/blob/main/README.md
+Repository: https://github.com/mdarabiassistant/ai_chat_graph_view
+Releases:   https://github.com/mdarabiassistant/ai_chat_graph_view/releases/latest
+README:     https://github.com/mdarabiassistant/ai_chat_graph_view/blob/main/README.md
+
+Earlier versions were called "Gemini Graph". If the person already has it, follow "Updating later"
+below: graphs carry over when the new build replaces the old one in the same folder.
 
 ## Ground rules for the agent
 
 - Ask before you download anything, change a browser setting, or remove a macOS quarantine flag.
   Say what you are about to do, and why.
-- Never type the person's Google password or any other credential. The person signs in to Gemini
-  themselves.
+- Never type the person's password for the chat site, or any other credential. The person signs
+  in to the chat site themselves.
 - Browsers don't let automation turn on developer mode or load an unpacked extension. When a step
   happens inside the browser's settings pages, give the person the exact clicks and wait while
   they do it.
@@ -27,8 +33,12 @@ README:     https://github.com/mdarabiassistant/gemini_graph_view/blob/main/READ
 
 ## Step 1: Ask the person two questions
 
+Before you ask, check that the chat site they want is supported (the list is at the top of this
+file). If it isn't, tell them; offer to help add an adapter for it (README → "Adding an AI chat
+provider") instead of installing.
+
 1. **Which browser?** Chrome, Edge or Brave (or another Chromium browser), Firefox (140 or
-   later), or Safari on macOS. If they aren't sure, find out which one they use for Gemini.
+   later), or Safari on macOS. If they aren't sure, find out which one they use for AI chat.
 2. **Download a ready-made build, or build it from source?**
    - **Download** (recommended): fastest, and needs no developer tools.
    - **Build from source**: for people who want to read or change the code, or who prefer not to
@@ -43,22 +53,22 @@ Every release has these files (`<v>` is the version, for example `0.1.0`):
 
 | File | For |
 | --- | --- |
-| `gemini-graph-chrome-v<v>.zip` | Chrome, Edge, Brave and other Chromium browsers |
-| `gemini-graph-firefox-v<v>.xpi` | Firefox, signed by Mozilla (only in releases that have it) |
-| `gemini-graph-firefox-v<v>.zip` | Firefox, unsigned |
-| `gemini-graph-safari-macos-v<v>.zip` | Safari: a macOS app that contains the extension |
+| `ai-chat-graph-chrome-v<v>.zip` | Chrome, Edge, Brave and other Chromium browsers |
+| `ai-chat-graph-firefox-v<v>.xpi` | Firefox, signed by Mozilla (only in releases that have it) |
+| `ai-chat-graph-firefox-v<v>.zip` | Firefox, unsigned |
+| `ai-chat-graph-safari-macos-v<v>.zip` | Safari: a macOS app that contains the extension |
 | `SHA256SUMS.txt` | Checksums for all of the above |
 
 Download the file for their browser, plus `SHA256SUMS.txt`, into a new empty folder. With the
 GitHub CLI:
 
 ```bash
-gh release download --repo mdarabiassistant/gemini_graph_view \
-  --pattern 'gemini-graph-chrome-v*.zip' --pattern SHA256SUMS.txt --dir gemini-graph-download
+gh release download --repo mdarabiassistant/ai_chat_graph_view \
+  --pattern 'ai-chat-graph-chrome-v*.zip' --pattern SHA256SUMS.txt --dir ai-chat-graph-download
 ```
 
 Without it, look up the asset URLs in
-`https://api.github.com/repos/mdarabiassistant/gemini_graph_view/releases/latest`.
+`https://api.github.com/repos/mdarabiassistant/ai_chat_graph_view/releases/latest`.
 
 Verify the download before unzipping it. Run this in the download folder; the line for the
 downloaded file must say OK:
@@ -69,7 +79,7 @@ shasum -a 256 -c SHA256SUMS.txt --ignore-missing     # Windows: compare against 
 
 ### Chrome, Edge, Brave
 
-1. Unzip into a folder to keep, for example `~/Extensions/gemini-graph`. `manifest.json` must
+1. Unzip into a folder to keep, for example `~/Extensions/ai-chat-graph`. `manifest.json` must
    sit directly in that folder.
 2. The person opens `chrome://extensions` (Edge: `edge://extensions`, Brave:
    `brave://extensions`), turns on **Developer mode**, clicks **Load unpacked**, and picks that
@@ -84,29 +94,29 @@ shasum -a 256 -c SHA256SUMS.txt --ignore-missing     # Windows: compare against 
   when it restarts. Firefox Developer Edition and Nightly can keep it after
   `xpinstall.signatures.required` is set to `false` in `about:config`. Ask before you change
   that setting.
-- If Firefox asks, allow the extension on gemini.google.com: Extensions menu → Gemini Graph →
+- If Firefox asks, allow the extension on the chat site: Extensions menu → AI Chat Graph →
   **Always allow**.
 
 ### Safari (macOS)
 
 The app isn't signed with an Apple Developer ID, so it takes a few extra steps:
 
-1. Unzip, and move **Gemini Graph.app** to `/Applications`.
+1. Unzip, and move **AI Chat Graph.app** to `/Applications`.
 2. Ask first, then clear the download quarantine:
-   `xattr -dr com.apple.quarantine "/Applications/Gemini Graph.app"`
-3. Open **Gemini Graph.app** once (this registers the extension with Safari), then quit it.
+   `xattr -dr com.apple.quarantine "/Applications/AI Chat Graph.app"`
+3. Open **AI Chat Graph.app** once (this registers the extension with Safari), then quit it.
 4. In Safari, the person turns on **Settings → Advanced → Show features for web developers**,
    then **Settings → Developer → Allow unsigned extensions**. Safari turns this off when it
    quits, so it has to be repeated after every restart.
-5. **Settings → Extensions →** turn on **Gemini Graph**, and allow it on gemini.google.com.
+5. **Settings → Extensions →** turn on **AI Chat Graph**, and allow it on the chat sites they use.
 
 Then go to Step 3.
 
 ## Step 2B: Build from source
 
 ```bash
-git clone https://github.com/mdarabiassistant/gemini_graph_view.git
-cd gemini_graph_view
+git clone https://github.com/mdarabiassistant/ai_chat_graph_view.git
+cd ai_chat_graph_view
 npm ci
 npm run build          # Chrome, Edge, Brave → dist/
 npm run build:all      # also Firefox → dist-firefox/ and Safari → dist-safari/
@@ -117,7 +127,7 @@ Optional checks:
 ```bash
 npm test                              # unit tests
 npx playwright install chromium       # once, for the end-to-end tests
-npm run test:e2e                      # the built extension against a stand-in Gemini page
+npm run test:e2e                      # the built extension against a stand-in chat page
 ```
 
 Load the build:
@@ -127,43 +137,49 @@ Load the build:
 - **Firefox:** `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on…** → pick
   `dist-firefox/manifest.json`.
 - **Safari:** on a Mac with Xcode, run `npm run package`. It writes
-  `release/gemini-graph-safari-macos-v<v>.zip`; install that as in Step 2A, from step 1.
+  `release/ai-chat-graph-safari-macos-v<v>.zip`; install that as in Step 2A, from step 1.
   (`scripts/build-safari.sh` builds only the Safari app.)
 
 Then go to Step 3.
 
 ## Step 3: Check that it works
 
-1. The person opens https://gemini.google.com and signs in if needed. A **Graph / Chat** toggle
+1. The person opens a supported chat site (for example https://gemini.google.com) and signs in if
+   needed. A **Graph / Chat** toggle
    appears at the top of the page. **Alt+G** switches between the two views.
 2. In the graph view, open **⋯ → Settings & compatibility**. Every item in the compatibility list
-   should be green. A red item means Gemini changed its page: suggest opening an issue with a
-   screenshot at https://github.com/mdarabiassistant/gemini_graph_view/issues
+   should be green. A red item means the site changed its page: suggest opening an issue with a
+   screenshot at https://github.com/mdarabiassistant/ai_chat_graph_view/issues
 3. Quick tour to offer: **New chat node** → type a question. **Fork** on a card explores another
    direction (forks run in parallel). Shift-click two or more cards, then **Merge**, to combine
-   them. **Open** shows any node as a normal Gemini chat.
+   them. **Open** shows any node as a normal chat on the site.
 
 ## Updating later
 
 - **Downloaded Chrome build:** replace the folder's contents with the new zip's contents (same
   folder path), then click the reload icon on the extension's card in `chrome://extensions`.
 - **Built from source:** `git pull && npm ci && npm run build`, then reload the extension and the
-  Gemini tab.
+  chat tab.
 - **Firefox (signed):** open the new `.xpi`.
 - **Safari:** replace the app in `/Applications`, then repeat Safari step 2.
+- **From Gemini Graph (v0.1) in Firefox or Safari:** the renamed extension installs as a new one
+  there, so it starts empty. Before you remove the old one, use its **⋯ → Export graph (JSON)** for
+  each graph, then **Import graph…** in the new one. In Safari, delete the old
+  `Gemini Graph.app` afterwards. (Chrome, Edge and Brave keep everything when the new build goes
+  into the same folder.)
 - **Back up first if you're unsure:** **⋯ → Export graph (JSON)**. Graphs live in the browser's
   extension storage. Removing the extension, or loading it from a different folder, starts with
   empty storage.
 
 ## Troubleshooting
 
-- **No Graph / Chat toggle on Gemini:** check that the extension is enabled and allowed on
-  gemini.google.com, then reload the tab. In Chrome, make sure the loaded folder holds
+- **No Graph / Chat toggle on the chat site:** check that the site is supported, and that the
+  extension is enabled and allowed on it, then reload the tab. In Chrome, make sure the loaded folder holds
   `manifest.json` directly, not inside a subfolder.
 - **"Manifest file is missing or unreadable":** the folder you picked is one level too high.
 - **Firefox says the add-on is corrupt or unverified:** load the `.zip` through
   `about:debugging` instead, or use a signed `.xpi`.
-- **Safari doesn't list the extension:** open Gemini Graph.app once, and check that **Allow
+- **Safari doesn't list the extension:** open AI Chat Graph.app once, and check that **Allow
   unsigned extensions** is on (it resets every time Safari quits).
 - **Replies never finish, or a node is stuck on Generating:** open Settings & compatibility and
   report any red items.
@@ -171,9 +187,11 @@ Then go to Step 3.
 ## Where things are, for agents changing the code
 
 - `README.md`: the full user guide, architecture and code map.
-- `src/gemini/selectors.js`: every assumption about Gemini's page markup. Update it when Gemini
-  changes.
+- `src/providers/`: everything that differs between chat sites. One folder per site; for example
+  `src/providers/gemini/selectors.js` holds every assumption about Gemini's page markup.
+- README → "Adding an AI chat provider": how to support another site.
 - `build.mjs`: builds every browser from the same source. The version comes from `package.json`.
 - `test/e2e/fake-gemini/index.html`: the stand-in Gemini page the tests run against.
+- `build.mjs`: the manifest's sites come from `src/providers/index.js`.
 - `prompts/graph-view-extension-template.md`: a prompt template for building the same graph view
   for another chat app (ChatGPT, Claude, Grok, …).

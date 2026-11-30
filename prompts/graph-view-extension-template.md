@@ -1,5 +1,10 @@
 # Prompt template: a graph view for any LLM chat web app
 
+> **Shortcut:** this repository's extension (AI Chat Graph) already contains the shared graph,
+> fork, merge and parallel-branch machinery. To support another chat site, it is usually faster to
+> ask an agent to add a provider adapter (README → "Adding an AI chat provider") than to build a
+> new extension from this template. Use the template for a standalone build or a very different app.
+
 Fill in the `{{…}}` placeholders in **Part 1**, delete the hints you don't need, and paste
 everything from "Part 2" down into a new session with a coding agent that can drive a browser.
 Part 3 is a checklist for you, not part of the prompt.

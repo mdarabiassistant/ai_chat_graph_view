@@ -1,11 +1,15 @@
-// How forks and merges are expressed to Gemini.
+// How forks and merges are expressed to the AI chat site.
 //
-// Gemini has no branching API, so a fork or merge starts a NEW Gemini chat whose first
-// message carries the earlier conversation(s) as context. That first message starts with
-// SEED_MARKER so the extension can recognise it later, collapse it in the chat view, and
-// recover the part the user actually typed (the text after the last section header).
+// Chat sites have no branching API, so a fork or merge starts a NEW chat whose first message
+// carries the earlier conversation(s) as context. That first message starts with SEED_MARKER
+// so the extension can recognise it later, collapse it in the chat view, and recover the part
+// the user actually typed (the text after the last section header).
+//
+// `assistant` is the site's name ("Gemini", "ChatGPT", …), used to label its turns.
 
-export const SEED_MARKER = '[Gemini Graph · context]';
+export const SEED_MARKER = '[AI Chat Graph · context]';
+// Chats created before the project was renamed start with this instead.
+const LEGACY_SEED_MARKERS = ['[Gemini Graph · context]'];
 const NEXT = '[My next message]';
 const INSTRUCTION = '[My instruction]';
 
@@ -25,19 +29,19 @@ export const STRATEGIES = {
   custom: { label: 'Custom', hint: 'Write your own instruction', prefix: 'Merge: ', joiner: ' + ', instruction: '' },
 };
 
-export function formatTranscript(messages) {
-  return messages.map(m => `${m.role === 'user' ? 'User' : 'Gemini'}: ${String(m.text).trim()}`).join('\n\n');
+export function formatTranscript(messages, assistant = 'Assistant') {
+  return messages.map(m => `${m.role === 'user' ? 'User' : assistant}: ${String(m.text).trim()}`).join('\n\n');
 }
 
 /** First message of a forked chat: the inherited history followed by the user's new prompt. */
-export function buildForkPrompt({ history, prompt, sourceTitle }) {
+export function buildForkPrompt({ history, prompt, sourceTitle, assistant = 'Assistant' }) {
   if (!history.length) return prompt;
   return [
     SEED_MARKER,
-    `Below is an earlier conversation between me (User) and you (Gemini)${sourceTitle ? `, from a chat titled "${sourceTitle}"` : ''}. ` +
+    `Below is an earlier conversation between me (User) and you (${assistant})${sourceTitle ? `, from a chat titled "${sourceTitle}"` : ''}. ` +
       'Treat it as our shared history and continue from where it ends. Do not summarize it or mention this note; just respond to my next message.',
     '',
-    formatTranscript(history),
+    formatTranscript(history, assistant),
     '',
     NEXT,
     prompt,
@@ -45,22 +49,25 @@ export function buildForkPrompt({ history, prompt, sourceTitle }) {
 }
 
 /** First message of a merge chat: every source conversation, then the merge instruction. */
-export function buildMergePrompt({ sources, instruction, withMarker = true }) {
+export function buildMergePrompt({ sources, instruction, withMarker = true, assistant = 'Assistant' }) {
   const parts = [];
   if (withMarker) parts.push(SEED_MARKER);
   parts.push(
-    `Below are ${sources.length} separate conversation branches between me (User) and you (Gemini). ` +
+    `Below are ${sources.length} separate conversation branches between me (User) and you (${assistant}). ` +
       'They explored different directions. Read all of them before responding.',
     '',
   );
   sources.forEach((s, i) => {
-    parts.push(`<<< Branch ${i + 1}: "${s.title}" >>>`, formatTranscript(s.messages), `<<< End of branch ${i + 1} >>>`, '');
+    parts.push(`<<< Branch ${i + 1}: "${s.title}" >>>`, formatTranscript(s.messages, assistant), `<<< End of branch ${i + 1} >>>`, '');
   });
   parts.push(INSTRUCTION, instruction);
   return parts.join('\n');
 }
 
-export const isSeed = text => String(text ?? '').trimStart().startsWith(SEED_MARKER);
+export const isSeed = text => {
+  const t = String(text ?? '').trimStart();
+  return [SEED_MARKER, ...LEGACY_SEED_MARKERS].some(m => t.startsWith(m));
+};
 
 /** The part of a seeded first message that the user wrote. */
 export function seedTail(text) {
@@ -69,7 +76,7 @@ export function seedTail(text) {
   if (i >= 0) return t.slice(i + NEXT.length).trim();
   const j = t.lastIndexOf(INSTRUCTION);
   if (j >= 0) return t.slice(j + INSTRUCTION.length).trim();
-  return t.replace(SEED_MARKER, '').trim();
+  return [SEED_MARKER, ...LEGACY_SEED_MARKERS].reduce((x, m) => x.replace(m, ''), t).trim();
 }
 
 export function mergeTitle(strategy, titles, clipLen = 18) {

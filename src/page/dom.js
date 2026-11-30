@@ -1,12 +1,16 @@
-// Reading and driving the Gemini page. Only this module (and selectors.js) knows Gemini's DOM.
+// Reading and driving an AI chat page. Works for every provider: what differs between sites
+// is the selector table each provider supplies (src/providers/<id>/selectors.js), which this
+// module reads through `site.selectors`.
 
-import { SELECTORS } from './selectors.js';
+import { site } from '../providers/active.js';
 import { htmlToMarkdown } from './markdown.js';
 import { sleep } from '../core/util.js';
 
+const selectorsFor = key => site.selectors?.[key] || [];
+
 /** First element matching any selector registered under `key`. */
 export function q(key, root = document) {
-  for (const s of SELECTORS[key]) {
+  for (const s of selectorsFor(key)) {
     try {
       const el = root.querySelector(s);
       if (el) return el;
@@ -17,7 +21,7 @@ export function q(key, root = document) {
 
 /** All elements for the first selector under `key` that matches anything. */
 export function qa(key, root = document) {
-  for (const s of SELECTORS[key]) {
+  for (const s of selectorsFor(key)) {
     try {
       const list = root.querySelectorAll(s);
       if (list.length) return [...list];
@@ -44,7 +48,7 @@ export function turns() {
   const all = [...qa('userQuery'), ...qa('modelResponse')].sort((a, b) =>
     a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
   for (const el of all) {
-    if (el.matches(SELECTORS.userQuery.join(','))) out.push({ el, userEl: el, modelEl: null });
+    if (el.matches(selectorsFor('userQuery').join(','))) out.push({ el, userEl: el, modelEl: null });
     else if (out.length && !out[out.length - 1].modelEl) out[out.length - 1].modelEl = el;
     else out.push({ el, userEl: null, modelEl: el });
   }
@@ -53,7 +57,7 @@ export function turns() {
 
 function withoutHidden(el) {
   const clone = el.cloneNode(true);
-  for (const s of SELECTORS.hiddenText) clone.querySelectorAll(s).forEach(x => x.remove());
+  for (const s of selectorsFor('hiddenText')) clone.querySelectorAll(s).forEach(x => x.remove());
   return clone;
 }
 
@@ -76,7 +80,7 @@ export function modelHasError(modelEl) {
   return !!(modelEl && q('responseError', modelEl));
 }
 
-/** The conversation as messages, oldest first (only the turns Gemini has rendered). */
+/** The conversation as messages, oldest first (only the turns the page has rendered). */
 export function readTranscript() {
   const msgs = [];
   for (const t of turns()) {
@@ -91,7 +95,7 @@ export function readTranscript() {
 export const responseCount = () => qa('modelResponse').length;
 export const lastResponse = () => qa('modelResponse').at(-1) || null;
 
-/** Scroll the chat to the top until Gemini stops loading older turns. */
+/** Scroll the chat to the top until the site stops loading older turns. */
 export async function loadFullHistory({ maxRounds = 25 } = {}) {
   const scroller = q('chatScroller');
   if (!scroller) return;
@@ -112,7 +116,7 @@ export async function loadFullHistory({ maxRounds = 25 } = {}) {
  */
 export async function setPrompt(text) {
   const editor = getEditor();
-  if (!editor) throw new Error('Could not find Gemini’s prompt box. Are you signed in?');
+  if (!editor) throw new Error(`Could not find ${site.name}’s prompt box. Are you signed in?`);
   const html = text.split('\n').map(line => `<p>${escapeHtml(line) || '<br>'}</p>`).join('');
   editor.innerHTML = html;
   editor.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText' }));
@@ -121,7 +125,7 @@ export async function setPrompt(text) {
   editor.focus();
   document.execCommand('selectAll', false);
   document.execCommand('insertText', false, text);
-  if (!(await waitForSendEnabled(3000))) throw new Error('Gemini’s send button did not become available.');
+  if (!(await waitForSendEnabled(3000))) throw new Error(`${site.name}’s send button did not become available.`);
 }
 
 const escapeHtml = s => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
@@ -159,8 +163,12 @@ export function chatTitle() {
   const el = q('selectedChatTitle');
   const t = el?.textContent?.trim();
   if (t) return t;
-  const dt = document.title.replace(/\s*[-|–]\s*Gemini.*$/i, '').trim();
-  return dt && !/^gemini$/i.test(dt) ? dt : '';
+  // Page titles look like "<chat title> - <site name>"; a bare site name means no chat title.
+  const name = site.name.toLowerCase();
+  const parts = document.title.split(/\s+[-|–]\s+/);
+  if (parts.length > 1 && parts.at(-1).toLowerCase().startsWith(name)) parts.pop();
+  const dt = parts.join(' - ').trim();
+  return dt && dt.toLowerCase() !== name ? dt : '';
 }
 
 export function sidebarRight() {
@@ -181,8 +189,8 @@ export function probe() {
     responseActions: qa('modelResponse').some(m => !!q('responseActions', m)),
     sidebar: found('sidebar'),
     newChat: found('newChat'),
-    modelPicker: found('modelPicker'),
-    // 'network': sees Gemini's reply stream. 'page-only': this browser can't run code in the
+    modelPicker: site.models ? site.models.pickerButtons().length > 0 : null,
+    // 'network': sees the site's reply stream. 'page-only': this browser can't run code in the
     // page's world (Safari), so replies are judged finished from the page alone.
     replyHook: document.documentElement.dataset.ggHook || null,
   };

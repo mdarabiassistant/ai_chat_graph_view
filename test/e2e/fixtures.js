@@ -49,7 +49,7 @@ export const test = base.extend({
   page: async ({ context }, use) => {
     const page = await context.newPage();
     await page.goto('https://gemini.google.com/app');
-    await page.locator('gemini-graph .topbar').waitFor();
+    await page.locator('ai-chat-graph .topbar').waitFor();
     await use(page);
   },
 });
@@ -57,7 +57,7 @@ export const test = base.extend({
 export { expect };
 
 /** Locator inside the extension's overlay (Playwright pierces open shadow roots). */
-export const ui = (page, sel) => page.locator(`gemini-graph ${sel}`);
+export const ui = (page, sel) => page.locator(`ai-chat-graph ${sel}`);
 export const card = (page, title) => ui(page, '.node').filter({ has: page.locator('.title', { hasText: title }) });
 
 export async function storedNodes(page) {

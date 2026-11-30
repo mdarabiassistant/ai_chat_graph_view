@@ -1,4 +1,4 @@
-/* Gemini Graph overlay. Lives in a shadow root, so nothing here touches Gemini's page. */
+/* AI Chat Graph overlay. Lives in a shadow root, so nothing here touches the site's page. */
 
 :host { all: initial; }
 
@@ -251,7 +251,7 @@ button.srclink:hover{filter:brightness(1.15)}
 .sendbtn{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;color:var(--blue);flex:none}
 .sendbtn:hover:not(:disabled){background:var(--surface3)}
 
-/* ---------- draft chat panel (nodes without a Gemini chat yet) ---------- */
+/* ---------- draft chat panel (nodes without a chat on the site yet) ---------- */
 .draftview{flex:1;min-height:0;display:flex;flex-direction:column}
 .draft-top{display:flex;align-items:center;gap:10px;padding:10px 18px;border-bottom:1px solid var(--hair);min-height:54px;flex-wrap:wrap}
 .draft-scroll{flex:1;overflow:auto}
@@ -260,7 +260,7 @@ button.srclink:hover{filter:brightness(1.15)}
 .composer{padding:6px 28px 14px}
 .disclaimer{text-align:center;font-size:11.5px;color:var(--dim);margin-top:8px}
 
-/* ---------- chat bar (on Gemini's own chat view) ---------- */
+/* ---------- chat bar (on the site's own chat view) ---------- */
 .chatbar{position:fixed;top:10px;left:calc(var(--left) + (100vw - var(--left)) / 2);transform:translateX(-50%);z-index:990;display:none;align-items:center;gap:8px;max-width:calc(100vw - var(--left) - 360px);padding:4px 6px 4px 4px;border-radius:999px;background:color-mix(in srgb,var(--surface) 96%,transparent);border:1px solid var(--line);box-shadow:var(--shadow);backdrop-filter:blur(8px)}
 .chatbar.on{display:flex}
 .chatbar .hint,.draft-top .hint{font-size:12.5px;color:var(--dim);white-space:nowrap}

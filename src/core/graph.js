@@ -57,23 +57,24 @@ export function descendants(nodes, ids) {
 const plainMsg = m => ({ role: m.role, text: m.text });
 
 /**
- * What Gemini should treat as history when continuing from `n` after its first `upto` own
- * messages. Forks flatten their ancestry; a merge contributes the exact context it was given.
+ * What the assistant should treat as history when continuing from `n` after its first `upto`
+ * own messages. Forks flatten their ancestry; a merge contributes the exact context it was given.
+ * `assistant` is the site's name, used to label its turns inside merge context.
  */
-export function effectiveHistory(nodes, n, upto = n.messages.length, depth = 0) {
+export function effectiveHistory(nodes, n, upto = n.messages.length, { assistant = 'Assistant', depth = 0 } = {}) {
   if (depth > 64) return [];
   const own = n.messages.slice(0, upto).filter(m => m.text && m.text.trim());
   if (n.kind === 'fork' && n.parents[0]) {
     const p = nodes.get(n.parents[0].id);
-    const base = p ? effectiveHistory(nodes, p, n.parents[0].at, depth + 1) : [];
+    const base = p ? effectiveHistory(nodes, p, n.parents[0].at, { assistant, depth: depth + 1 }) : [];
     return [...base, ...own.map(plainMsg)];
   }
   if (n.kind === 'merge' && own.length) {
     const sources = n.parents
       .map(pr => ({ pr, s: nodes.get(pr.id) }))
       .filter(x => x.s)
-      .map(({ pr, s }) => ({ title: s.title, messages: effectiveHistory(nodes, s, pr.at, depth + 1) }));
-    const first = { role: 'user', text: buildMergePrompt({ sources, instruction: own[0].text, withMarker: false }) };
+      .map(({ pr, s }) => ({ title: s.title, messages: effectiveHistory(nodes, s, pr.at, { assistant, depth: depth + 1 }) }));
+    const first = { role: 'user', text: buildMergePrompt({ sources, instruction: own[0].text, withMarker: false, assistant }) };
     return [first, ...own.slice(1).map(plainMsg)];
   }
   return own.map(plainMsg);
@@ -142,7 +143,7 @@ const msgKey = m => {
 };
 
 /**
- * Bring a stored transcript up to date with what the Gemini page shows. The page may show
+ * Bring a stored transcript up to date with what the chat page shows. The page may show
  * only the most recent turns (older ones load lazily), so we find the stored tail in the
  * page and append whatever follows it. If nothing lines up, the stored copy wins.
  */

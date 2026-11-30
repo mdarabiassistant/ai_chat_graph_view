@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { matchScore, bestChoice, choiceKind } from '../../src/gemini/picker.js';
+import { matchScore, bestChoice, choiceKind } from '../../src/providers/gemini/models.js';
 
 const c = (path, fields = {}) => ({ picker: 'model', path, title: path.at(-1), submenu: false, ...fields });
 

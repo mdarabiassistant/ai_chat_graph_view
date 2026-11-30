@@ -118,9 +118,9 @@ test('record the overview demo', async ({ page }, testInfo) => {
   await page.setViewportSize(SIZE);
   await page.reload();
   await ui(page, '.topbar').waitFor();
-  await page.evaluate(() => window.demo.card(`<h1>Gemini Graph</h1>
+  await page.evaluate(() => window.demo.card(`<h1>AI Chat Graph</h1>
     <p>Explore a question in several directions at once, then bring the best ideas back together.</p>
-    <small>Browser extension for Chrome, Firefox and Safari · Unofficial · Demo with scripted replies</small>`));
+    <small>Browser extension for Chrome, Firefox and Safari · Shown with Gemini · Unofficial · Scripted replies</small>`));
   await page.waitForTimeout(500);
 
   // ---- Recording helpers -------------------------------------------------------------------
@@ -246,7 +246,7 @@ test('record the overview demo', async ({ page }, testInfo) => {
   // Outro
   await caption('', '');
   await showCard(`<h1>Diverge to explore. Converge to decide.</h1>
-    <p>Free and open source: github.com/mdarabiassistant/gemini_graph_view</p>
+    <p>Free and open source: github.com/mdarabiassistant/ai_chat_graph_view</p>
     <small>Chrome · Edge · Brave · Firefox · Safari</small>`);
   await pause(2800);
 

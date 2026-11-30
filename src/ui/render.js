@@ -2,6 +2,7 @@
 
 import { esc, clip, ago } from '../core/util.js';
 import { transcript, turnCount, inherited } from '../core/graph.js';
+import { site } from '../providers/active.js';
 
 const ICONS = {
   chat: '<path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
@@ -160,11 +161,11 @@ export function threadHTML(nodes, n, mode, { live, ctxOpen }) {
   h += n.messages.map((m, i) => msgHTML({ ...m, from: n.id, idx: i }, mode)).join('');
   if (n.status === 'generating') h += msgHTML({ role: 'model', text: live?.partial || '', partial: true }, mode);
   if (n.status === 'error') {
-    h += `<div class="msg-err">${ic('info')}<span>${esc(n.error || 'Gemini stopped before finishing.')}</span>` +
+    h += `<div class="msg-err">${ic('info')}<span>${esc(n.error || `${site.name} stopped before finishing.`)}</span>` +
       (n.lastJob ? `<button class="btn sm ghost" data-retry="${n.id}">${ic('retry')}Retry</button>` : '') + '</div>';
   }
   if (n.status === 'draft') {
-    h += `<div class="draft-hint">${inh.length || n.kind === 'merge' ? 'This branch starts here, with the conversation above as context.' : 'A fresh Gemini chat.'} Ask something to take it in a new direction.</div>`;
+    h += `<div class="draft-hint">${inh.length || n.kind === 'merge' ? 'This branch starts here, with the conversation above as context.' : `A fresh ${esc(site.name)} chat.`} Ask something to take it in a new direction.</div>`;
   }
   return h;
 }

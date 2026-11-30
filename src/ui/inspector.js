@@ -7,6 +7,7 @@ import { esc, clip } from '../core/util.js';
 import { lineage } from '../core/graph.js';
 import { focusNode, startPick, startRename, revealNode, select } from './graph-view.js';
 import { wireComposer } from './composer.js';
+import { site } from '../providers/active.js';
 
 let shownId = null;
 let stickBottom = false;
@@ -121,6 +122,6 @@ function render() {
   const input = $('#insInput');
   input.disabled = n.status === 'generating' || (n.status === 'error' && !n.conversationId);
   input.placeholder = n.status === 'draft' ? 'What should this branch explore?'
-    : n.status === 'generating' ? 'Gemini is responding…'
+    : n.status === 'generating' ? `${site.name} is responding…`
     : input.disabled ? 'Retry the failed message first' : 'Reply in this branch…';
 }

@@ -1,8 +1,8 @@
 {
-  "name": "gemini-graph",
-  "version": "0.1.0",
+  "name": "ai-chat-graph",
+  "version": "0.2.0",
   "private": true,
-  "description": "Browser extension (Chrome, Firefox, Safari) that turns Gemini chats into a graph you can fork and merge.",
+  "description": "Browser extension (Chrome, Firefox, Safari) that adds a graph view to AI chat sites: fork conversations, run branches in parallel, merge them back.",
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
@@ -23,6 +23,6 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/mdarabiassistant/gemini_graph_view.git"
+    "url": "https://github.com/mdarabiassistant/ai_chat_graph_view.git"
   }
 }

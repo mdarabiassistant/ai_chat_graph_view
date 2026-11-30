@@ -163,9 +163,11 @@ test('settings show a green compatibility check on Gemini-shaped markup', async 
 
 /* ---------------- default model and thinking level for new chats ---------------- */
 
+/** Gemini's settings for new chats (each chat site keeps its own under settings.sites). */
 const setSettings = (page, patch) => page.context().serviceWorkers()[0].evaluate(async p => {
   const { settings = {} } = await chrome.storage.local.get('settings');
-  await chrome.storage.local.set({ settings: { ...settings, ...p } });
+  const sites = settings.sites || {};
+  await chrome.storage.local.set({ settings: { ...settings, sites: { ...sites, gemini: { ...sites.gemini, ...p } } } });
 }, patch);
 // The stand-in remembers the last choice, like Gemini; reset it so only the extension can change it.
 const resetGeminiMode = page => page.evaluate(() => { localStorage.setItem('fake:mode', 'Fast'); localStorage.setItem('fake:level', 'Low'); });
@@ -173,8 +175,8 @@ const resetGeminiMode = page => page.evaluate(() => { localStorage.setItem('fake
 test('settings read the model menu; new nodes and forks start with the chosen model and thinking level', async ({ page }) => {
   await ui(page, '#moreBtn').click();
   await ui(page, '[data-m=settings]').click();
-  const model = ui(page, 'select[data-set=newChatModel]');
-  const level = ui(page, 'select[data-set=newChatThinking]');
+  const model = ui(page, 'select[data-site=newChatModel]');
+  const level = ui(page, 'select[data-site=newChatThinking]');
   // Opening settings reads Gemini's menu once: modes as models, the submenu as thinking levels.
   await expect(model.locator('option')).toHaveText([/Gemini’s default/, /^Fast — Answers quickly/, /^Thinking — /, /^Pro — /, /^Deep Think — .*\(not available\)/]);
   await expect(model.locator('option[value="Deep Think"]')).toBeDisabled();
@@ -183,7 +185,7 @@ test('settings read the model menu; new nodes and forks start with the chosen mo
   await expect(page.locator('bard-mode-switcher .label')).toHaveText('Fast'); // reading changed nothing
 
   // Only the branch workers should apply the defaults in this test.
-  await ui(page, 'input[data-set=newChatNative]').uncheck();
+  await ui(page, 'input[data-site=newChatNative]').uncheck();
   await model.selectOption('Pro');
   await level.selectOption('High');
   await ui(page, '#settingsModal [data-close]').click();
@@ -235,4 +237,47 @@ test('a new chat started in Gemini itself gets the defaults; an unknown model wa
   const n = (await storedNodes(page)).find(x => x.title === 'Unknown model');
   expect(n.messages[1].text).toContain('Mode: Fast · Thinking: Low.');
   expect(n.notice).toContain('it has Fast, Thinking, Pro, Deep Think');
+});
+
+/* ---------------- data saved by "Gemini Graph" (before the project was renamed) ---------------- */
+
+test('graphs, settings and exports saved by Gemini Graph still load', async ({ page }) => {
+  // What version 0.1 stored: graphs without a provider, "lastGraphId", and Gemini's model
+  // settings at the top level of the settings object. Seeded with no chat page open, so the
+  // extension's UI can't react to the storage being replaced.
+  await page.goto('about:blank');
+  await page.context().serviceWorkers()[0].evaluate(async () => {
+    const now = Date.now();
+    await chrome.storage.local.clear();
+    await chrome.storage.local.set({
+      graphs: { gOld: { id: 'gOld', title: 'Old graph', createdAt: now, view: null } },
+      lastGraphId: 'gOld',
+      'node:nOld': {
+        id: 'nOld', graphId: 'gOld', title: 'Old node', kind: 'root', parents: [], x: 0, y: 0,
+        conversationId: null, accountPath: '', messages: [], status: 'draft', error: null,
+        gist: '', unread: false, createdAt: now, lastAt: now, lastJob: null,
+      },
+      settings: { workerHost: 'auto', maxParallel: 3, smartGist: true, newChatModel: 'Pro', newChatNative: false },
+    });
+  });
+  await page.goto('https://gemini.google.com/app');
+  await expect(ui(page, '#gTitle')).toHaveText('Old graph');
+  await expect(card(page, 'Old node')).toHaveCount(1);
+  await ui(page, '#moreBtn').click();
+  await ui(page, '[data-m=settings]').click();
+  await expect(ui(page, 'select[data-site=newChatModel]')).toHaveValue('Pro');
+  await expect(ui(page, 'input[data-site=newChatNative]')).not.toBeChecked();
+  await ui(page, '#settingsModal [data-close]').click();
+
+  // An export file in the old format.
+  const file = {
+    format: 'gemini-graph', version: 1, graph: { id: 'gX', title: 'Exported', createdAt: 1, view: null },
+    nodes: [{ id: 'nX', graphId: 'gX', title: 'From a file', kind: 'root', parents: [], x: 0, y: 0, conversationId: null,
+      accountPath: '', messages: [], status: 'draft', error: null, gist: '', unread: false, createdAt: 1, lastAt: 1, lastJob: null }],
+  };
+  await ui(page, '#importFile').setInputFiles({ name: 'old.gemini-graph.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
+  await expect(ui(page, '#gTitle')).toHaveText('Exported (imported)');
+  await expect(card(page, 'From a file')).toHaveCount(1);
+  const graphs = await page.context().serviceWorkers()[0].evaluate(async () => (await chrome.storage.local.get('graphs')).graphs);
+  expect(Object.values(graphs).find(g => g.title === 'Exported (imported)').provider).toBe('gemini');
 });

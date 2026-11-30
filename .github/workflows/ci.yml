@@ -1,5 +1,5 @@
 # Tests every push and pull request: unit tests, end-to-end tests of the Chrome build against the
-# stand-in Gemini page, and Mozilla's linter on the Firefox build.
+# stand-in chat page (Gemini), and Mozilla's linter on the Firefox build.
 name: CI
 
 on:
