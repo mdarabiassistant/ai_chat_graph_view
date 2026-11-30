@@ -20,6 +20,10 @@ The approved design is a clickable mockup in `design/graph-view-mockup.html`; op
 Download the latest build from **[Releases](https://github.com/mdarabiassistant/gemini_graph_view/releases)**.
 Each release lists step-by-step instructions; in short:
 
+> **Using an AI agent?** Point it at [`llms.txt`](llms.txt)
+> (`https://raw.githubusercontent.com/mdarabiassistant/gemini_graph_view/main/llms.txt`). It walks the
+> agent through downloading a release or building from source, for your browser.
+
 | Browser | File | How |
 | --- | --- | --- |
 | Chrome, Edge, Brave | `gemini-graph-chrome-v*.zip` | Unzip to a folder you keep → `chrome://extensions` → **Developer mode** → **Load unpacked** |
