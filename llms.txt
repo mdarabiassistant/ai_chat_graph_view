@@ -56,7 +56,7 @@ Then follow Step 2A or Step 2B, then Step 3.
 
 ## Step 2A: Download and install a ready-made build
 
-Every release has these files (`<v>` is the version, for example `0.1.0`):
+Every release has these files (`<v>` is the version, for example `0.3.0`):
 
 | File | For |
 | --- | --- |
@@ -155,11 +155,14 @@ Then go to Step 3.
    needed. A **Graph / Chat** toggle
    appears at the top of the page. **Alt+G** switches between the two views.
 2. In the graph view, open **⋯ → Settings & compatibility**. Every item in the compatibility list
-   should be green. A red item means the site changed its page: suggest opening an issue with a
-   screenshot at https://github.com/mdarabiassistant/ai_chat_graph_view/issues
+   should be green. Some items can only be checked in the right place: open a chat for the reply
+   items, and open the site's sidebar for "Chat list in the sidebar". A red item that stays red
+   means the site changed its page: suggest opening an issue with a screenshot at
+   https://github.com/mdarabiassistant/ai_chat_graph_view/issues
 3. Quick tour to offer: **New chat node** → type a question. **Fork** on a card explores another
    direction (forks run in parallel). Shift-click two or more cards, then **Merge**, to combine
-   them. **Open** shows any node as a normal chat on the site.
+   them. **Open** shows any node as a normal chat on the site (a node with no chat yet opens the
+   site's own new-chat page; the chat started there becomes the node's).
 
 ## Updating later
 
@@ -176,7 +179,7 @@ Then go to Step 3.
   into the same folder.)
 - **Back up first if you're unsure:** **⋯ → Export graph (JSON)**. Graphs live in the browser's
   extension storage. Removing the extension, or loading it from a different folder, starts with
-  empty storage.
+  empty storage. If that already happened, see "Graphs are gone" below.
 
 ## Troubleshooting
 
@@ -190,6 +193,17 @@ Then go to Step 3.
   unsigned extensions** is on (it resets every time Safari quits).
 - **Replies never finish, or a node is stuck on Generating:** open Settings & compatibility and
   report any red items.
+- **Graphs are gone** (usually after the extension folder was moved or renamed, which gives
+  Chrome, Edge and Brave a new extension id with empty storage). Try these in order:
+  1. **The old storage is still there** if the old extension wasn't removed. Put a build back at
+     the old folder path (same path, letter for letter), reload that extension's card, then use
+     **⋯ → Export graph (JSON)** for each graph. In the extension at the new path, use
+     **Import graph…**. Remove the old card only after everything is imported.
+  2. **Rebuild from the chats:** **⋯ → Rebuild a graph from <site> chats…** (needs v0.3.0 or
+     later, and the site's sidebar open). The person ticks the chats to read; forks and merges
+     made with the extension are linked again from the conversation each one quotes. Links, fork
+     points and the names quoted by child nodes come back; card positions, and names nobody
+     quoted, don't.
 
 ## Where things are, for agents changing the code
 
@@ -197,8 +211,9 @@ Then go to Step 3.
 - `src/providers/`: everything that differs between chat sites. One folder per site; for example
   `src/providers/gemini/selectors.js` holds every assumption about Gemini's page markup.
 - README → "Adding an AI chat provider": how to support another site.
-- `build.mjs`: builds every browser from the same source. The version comes from `package.json`.
+- `build.mjs`: builds every browser from the same source. The version comes from `package.json`;
+  the manifest's sites come from `src/providers/index.js`.
+- `src/core/rebuild.js`: rebuilds a graph from chats read off the site (pure; unit-tested).
 - `test/e2e/fake-gemini/index.html`: the stand-in Gemini page the tests run against.
-- `build.mjs`: the manifest's sites come from `src/providers/index.js`.
 - `prompts/graph-view-extension-template.md`: a prompt template for building the same graph view
   for another chat app (ChatGPT, Claude, Grok, …).
