@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "AI Chat Graph",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "A graph view on top of the AI chat you already use: fork, run branches in parallel, merge. No API keys or extra cost.",
   "minimum_chrome_version": "120",
   "permissions": [
