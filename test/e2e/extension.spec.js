@@ -109,6 +109,22 @@ test('chat view: open a node natively, collapse carried-over context, fork from 
   await expect(page.locator('.gg-seed-view')).toBeVisible();
   await expect(page.locator('.gg-seed-tail')).toHaveText('Native fork');
   await expect(page.locator('.gg-seed .query-text')).toBeHidden();
+  // One "Fork from here" per reply, even when Gemini re-renders the reply's action bar or
+  // copies it with the button in it; a copied button works too.
+  const reply = page.locator('model-response').last();
+  await expect(reply.locator('.gg-fork-here')).toHaveCount(1);
+  await reply.evaluate(r => {
+    const bar = r.querySelector('message-actions');
+    const copy = bar.cloneNode(true); // the button comes along, without its listener
+    bar.replaceWith(copy);
+    copy.after(copy.cloneNode(true));
+  });
+  await expect(reply.locator('message-actions')).toHaveCount(2);
+  await expect(reply.locator('.gg-fork-here')).toHaveCount(1);
+  await expect(reply.locator('message-actions').first().locator('.gg-fork-here')).toHaveCount(1);
+  await reply.evaluate(r => r.prepend(document.createElement('message-actions'))); // a new, empty bar
+  await expect(reply.locator('message-actions').first().locator('.gg-fork-here')).toHaveCount(1);
+  await expect(reply.locator('.gg-fork-here')).toHaveCount(1);
   // Fork from the reply in Gemini's own UI → draft panel for the new branch.
   await page.locator('.gg-fork-here').first().click();
   await expect(ui(page, '#draftView')).toBeVisible();

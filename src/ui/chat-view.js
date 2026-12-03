@@ -37,6 +37,7 @@ export function mountChatView() {
   wireComposer($('#draftInput'), $('#draftSend'), () => S.nodes.get(S.chatNodeId));
   onRender(render);
   injectPageStyles();
+  document.addEventListener('click', onForkHereClick, true);
   new MutationObserver(schedulePageDecor).observe(document.body, { childList: true, subtree: true });
   schedulePageDecor();
   setInterval(watchNativeGeneration, 800);
@@ -202,24 +203,44 @@ function schedulePageDecor() {
   requestAnimationFrame(() => { decorQueued = false; decoratePage(); });
 }
 
-function decoratePage() {
-  // "Fork from here" next to each finished reply's action buttons.
-  for (const resp of G.qa('modelResponse')) {
-    const bar = G.q('responseActions', resp);
-    if (!bar || bar.querySelector('.gg-fork-here')) continue;
-    const b = document.createElement('button');
-    b.className = 'gg-fork-here';
-    b.type = 'button';
-    b.title = 'Start a new branch that continues from this reply';
-    b.innerHTML = ic('fork', 'gg-i') + '<span>Fork from here</span>';
-    b.addEventListener('click', async ev => {
-      ev.preventDefault();
-      ev.stopPropagation();
-      await A.forkFromPage(G.modelMarkdown(resp));
-      A.setView('chat');
-    });
-    bar.appendChild(b);
+/**
+ * "Fork from here" clicks, handled at the document so that the button works wherever the site
+ * puts it: sites re-render a reply's action bar, or copy it along with the button.
+ */
+async function onForkHereClick(ev) {
+  const b = ev.target.closest?.('.gg-fork-here');
+  const resp = b && G.responseOf(b);
+  if (!resp) return;
+  ev.preventDefault();
+  ev.stopImmediatePropagation(); // once, even if another copy of the extension also listens
+  await A.forkFromPage(G.modelMarkdown(resp));
+  A.setView('chat');
+}
+
+/**
+ * Exactly one "Fork from here" per finished reply, in its current action bar. A reply can end
+ * up with more than one (the site re-renders the bar or copies it, button included): the one
+ * in the current bar is kept and the others are removed. The rule doesn't depend on which copy
+ * the extension made, so two copies of the extension running on one page agree on it.
+ */
+function placeForkButton(resp) {
+  const bar = G.q('responseActions', resp);
+  if (!bar) return;
+  const mine = [...resp.querySelectorAll('.gg-fork-here')].filter(b => G.responseOf(b) === resp);
+  let keep = mine.find(b => bar.contains(b)) || mine[0];
+  if (!keep) {
+    keep = document.createElement('button');
+    keep.className = 'gg-fork-here';
+    keep.type = 'button';
+    keep.title = 'Start a new branch that continues from this reply';
+    keep.innerHTML = ic('fork', 'gg-i') + '<span>Fork from here</span>';
   }
+  if (keep.parentElement !== bar) bar.appendChild(keep);
+  for (const b of mine) if (b !== keep) b.remove();
+}
+
+function decoratePage() {
+  for (const resp of G.qa('modelResponse')) placeForkButton(resp);
   // Collapse the carried-over context in the first message of forked/merged chats.
   for (const uq of G.qa('userQuery')) {
     if (uq.dataset.ggSeed) continue;

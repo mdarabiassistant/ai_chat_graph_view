@@ -93,6 +93,11 @@ export function readTranscript() {
 }
 
 export const responseCount = () => qa('modelResponse').length;
+/** The reply element that contains `el` (the innermost one), or null. */
+export function responseOf(el) {
+  const sel = selectorsFor('modelResponse').join(',');
+  return (sel && el?.closest?.(sel)) || null;
+}
 export const lastResponse = () => qa('modelResponse').at(-1) || null;
 
 /** Scroll the chat to the top until the site stops loading older turns. */
