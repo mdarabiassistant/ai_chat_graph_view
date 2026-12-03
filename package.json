@@ -1,6 +1,6 @@
 {
   "name": "ai-chat-graph",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "description": "Browser extension (Chrome, Firefox, Safari) that adds a graph view to the AI chat site you already use: fork conversations, run branches in parallel, merge them back. No API keys, accounts or extra cost.",
   "type": "module",
