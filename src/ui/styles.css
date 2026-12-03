@@ -258,6 +258,20 @@ button.srclink:hover{filter:brightness(1.15)}
 .chat-col{max-width:780px;margin:0 auto;padding:28px 28px 30px}
 .chat-col .mbody{font-size:15px;line-height:1.6}
 .composer{padding:6px 28px 14px}
+/* rebuild a graph from the site's chats (rebuild.js) */
+.rb-tools{display:flex;align-items:center;gap:12px;margin:14px 0 8px;font-size:12.5px;color:var(--dim)}
+.rb-tools .btn{margin-left:auto}
+.rb-list{max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:4px;margin-bottom:14px}
+.rb-row{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:8px;font-size:13px;cursor:pointer}
+.rb-row:hover{background:var(--surface2)}
+.rb-row .t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rb-row small{color:var(--dim);white-space:nowrap}
+.rb-empty{font-size:13px;color:var(--muted);margin:14px 0}
+.rb-bar{height:6px;border-radius:3px;background:var(--surface2);overflow:hidden;margin:12px 0}
+.rb-bar i{display:block;height:100%;background:var(--blue);transition:width .3s}
+.rb-sum{margin:4px 0 14px;padding-left:18px;font-size:13px;line-height:1.7}
+.rb-fail{font-size:12.5px;color:var(--red);margin:0 0 12px}
+.rb-name{margin-top:14px}
 .disclaimer{text-align:center;font-size:11.5px;color:var(--dim);margin-top:8px}
 
 /* ---------- chat bar (on the site's own chat view) ---------- */

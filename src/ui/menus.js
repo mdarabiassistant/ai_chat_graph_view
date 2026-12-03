@@ -8,6 +8,7 @@ import { store, siteSettings } from '../core/store.js';
 import { summarizerStatus, prepareSummarizer } from '../core/gist.js';
 import * as G from '../page/dom.js';
 import { site } from '../providers/active.js';
+import { openRebuild } from './rebuild.js';
 
 let openMenu = null;
 
@@ -64,6 +65,7 @@ function moreMenu() {
   return (unmapped ? `<button class="mitem" data-m="import">${ic('addchat')}<span>Add the open ${esc(site.name)} chat</span></button>` : '') +
     `<button class="mitem" data-m="export">${ic('download')}<span>Export graph (JSON)</span></button>
      <button class="mitem" data-m="importFile">${ic('upload')}<span>Import graph…</span></button>
+     <button class="mitem" data-m="rebuild">${ic('tidy')}<span>Rebuild a graph from ${esc(site.name)} chats…</span></button>
      <div class="msep"></div>
      <button class="mitem" data-m="settings">${ic('gear')}<span>Settings & compatibility</span></button>`;
 }
@@ -93,6 +95,7 @@ async function onMenuClick(e) {
     case 'import': await A.importCurrentChat(); break;
     case 'export': A.exportGraph(); break;
     case 'importFile': $('#importFile').click(); break;
+    case 'rebuild': openRebuild(); break;
     case 'settings': openSettings(); break;
   }
 }
@@ -185,8 +188,7 @@ function newChatsSection() {
         <select data-site="newChatModel">${models.html}</select></label>
       <label class="field"><span>Thinking level</span>
         <select data-site="newChatThinking" ${levels.count || s.newChatThinking ? '' : 'disabled'}>${levels.html}</select></label>
-      <label class="check"><input type="checkbox" data-site="newChatNative" ${s.newChatNative ? 'checked' : ''}><span>Also when I start a new chat in ${esc(name)} itself</span></label>
-      <p class="note">Used for every new node, fork and merge (each one starts a new ${esc(name)} chat). Replies in an existing chat keep that chat’s model.
+      <p class="note">Used for the chats the graph starts in the background: new nodes, forks and merges. ${esc(name)}’s own page, and replies in an existing chat, keep the model chosen there.
         ${esc(choicesNote)} <button class="link" data-act="readChoices" ${choicesState === 'reading' ? 'disabled' : ''}>Read choices from ${esc(name)}</button></p>
     </section>`;
 }
@@ -232,6 +234,7 @@ async function renderSettings() {
         ${row(p.modelText, 'Reply text', p.turns ? '' : 'open a chat to check')}
         ${row(p.responseActions, 'Reply action bar (for “Fork from here”)', p.turns ? '' : 'open a chat to check')}
         ${row(p.sidebar, 'Sidebar')}
+        ${row(p.chatList > 0, 'Chat list in the sidebar (for rebuilding a graph)', p.chatList ? `${p.chatList} listed` : 'open the sidebar to check')}
         ${p.modelPicker === null ? '' : row(p.modelPicker, 'Model menu (for new-chat defaults)')}
         ${row(!!p.replyHook, 'Reply-finished detection', p.replyHook === 'page-only' ? `from the page only; this browser can’t watch ${name}’s requests` : '')}
       </ul>

@@ -178,6 +178,42 @@ export function sidebarRight() {
   return r.width > 0 && r.left < 40 && r.right < window.innerWidth * 0.6 ? Math.round(r.right) : 0;
 }
 
+/** The user's chats listed in the site's sidebar, newest first: [{ id, title, accountPath }]. */
+export function listChats() {
+  const out = [];
+  const seen = new Set();
+  for (const el of qa('chatLink')) {
+    const a = el.closest('a') || el.querySelector('a');
+    const href = a?.getAttribute('href');
+    if (!href) continue;
+    const path = new URL(href, location.origin).pathname;
+    const id = site.conversationIdFromPath(path);
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    const title = (q('chatLinkTitle', el) || el).textContent.replace(/\s+/g, ' ').trim();
+    out.push({ id, title, accountPath: site.accountPathFromPath(path) });
+  }
+  return out;
+}
+
+/** Ask the sidebar for older chats (its "Show more", or scrolling its list). True if more appeared. */
+export async function loadMoreChats() {
+  const before = listChats().length;
+  const more = q('moreChats');
+  if (shown(more)) more.click();
+  else {
+    const last = qa('chatLink').at(-1);
+    for (let el = last?.parentElement; el && el !== document.body; el = el.parentElement) {
+      if (el.scrollHeight > el.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(el).overflowY)) { el.scrollTop = el.scrollHeight; break; }
+    }
+  }
+  for (let i = 0; i < 25; i++) {
+    await sleep(120);
+    if (listChats().length > before) { await sleep(300); return true; }
+  }
+  return false;
+}
+
 /** What the compatibility check reports. */
 export function probe() {
   const found = key => !!q(key);
@@ -189,6 +225,7 @@ export function probe() {
     responseActions: qa('modelResponse').some(m => !!q('responseActions', m)),
     sidebar: found('sidebar'),
     newChat: found('newChat'),
+    chatList: listChats().length,
     modelPicker: site.models ? site.models.pickerButtons().length > 0 : null,
     // 'network': sees the site's reply stream. 'page-only': this browser can't run code in the
     // page's world (Safari), so replies are judged finished from the page alone.

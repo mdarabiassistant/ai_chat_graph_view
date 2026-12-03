@@ -158,7 +158,7 @@ test('settings show a green compatibility check on Gemini-shaped markup', async 
   await ui(page, '#chatbar [data-view=graph]').click();
   await ui(page, '#moreBtn').click();
   await ui(page, '[data-m=settings]').click();
-  await expect(ui(page, '.probe li.ok')).toHaveCount(8);
+  await expect(ui(page, '.probe li.ok')).toHaveCount(9);
 });
 
 /* ---------------- default model and thinking level for new chats ---------------- */
@@ -184,8 +184,6 @@ test('settings read the model menu; new nodes and forks start with the chosen mo
   await expect(page.locator('.cdk-overlay-container .mat-mdc-menu-panel')).toHaveCount(0); // menus closed again
   await expect(page.locator('bard-mode-switcher .label')).toHaveText('Fast'); // reading changed nothing
 
-  // Only the branch workers should apply the defaults in this test.
-  await ui(page, 'input[data-site=newChatNative]').uncheck();
   await model.selectOption('Pro');
   await level.selectOption('High');
   await ui(page, '#settingsModal [data-close]').click();
@@ -219,17 +217,18 @@ test('settings read the model menu; new nodes and forks start with the chosen mo
   expect(root.notice ?? null).toBeNull();
 });
 
-test('a new chat started in Gemini itself gets the defaults; an unknown model warns but still sends', async ({ page }) => {
-  await setSettings(page, { newChatModel: 'Pro', newChatThinking: 'High', newChatNative: true });
+test('Gemini\'s own new-chat page keeps its model; an unknown model warns but still sends', async ({ page }) => {
+  // The settings are for chats the graph starts; Gemini's own page is left as it is.
+  await setSettings(page, { newChatModel: 'Pro', newChatThinking: 'High' });
+  await resetGeminiMode(page);
   await page.goto('https://gemini.google.com/app');
-  await expect(page.locator('html')).toHaveAttribute('data-gg-new-chat-defaults', 'applied');
-  await expect(page.locator('bard-mode-switcher .label')).toHaveText('Pro');
-  await expect.poll(() => page.evaluate(() => localStorage.getItem('fake:level'))).toBe('High');
-  await expect(page.locator('.cdk-overlay-container .mat-mdc-menu-panel')).toHaveCount(0);
+  await expect(ui(page, '#gTitle')).toBeVisible();
+  await page.waitForTimeout(1500); // the page watcher runs a few times a second
+  await expect(page.locator('bard-mode-switcher .label')).toHaveText('Fast');
+  expect(await page.evaluate(() => localStorage.getItem('fake:level'))).toBe('Low');
 
   // A name Gemini's menu doesn't have: the branch still runs, on Gemini's current model.
-  await setSettings(page, { newChatModel: 'Ultra 9', newChatThinking: '', newChatNative: false });
-  await resetGeminiMode(page);
+  await setSettings(page, { newChatModel: 'Ultra 9', newChatThinking: '' });
   await newRoot(page, 'Unknown model');
   await expect(ui(page, '.toast').filter({ hasText: 'Unknown model' })).toContainText('Couldn’t set the model to “Ultra 9”', { timeout: 20000 });
   await expect(ui(page, '.toast')).toHaveCount(1); // nothing else went wrong
@@ -237,6 +236,114 @@ test('a new chat started in Gemini itself gets the defaults; an unknown model wa
   const n = (await storedNodes(page)).find(x => x.title === 'Unknown model');
   expect(n.messages[1].text).toContain('Mode: Fast · Thinking: Low.');
   expect(n.notice).toContain('it has Fast, Thinking, Pro, Deep Think');
+});
+
+test('an empty node opens Gemini\'s own new-chat page; the chat started there becomes the node\'s', async ({ page }) => {
+  await setSettings(page, { newChatModel: 'Pro', newChatThinking: 'High' });
+  // Start from an existing chat, so opening the empty node has to bring up a new chat.
+  await newRoot(page, 'Existing chat');
+  await waitDone(page, 'Existing chat');
+  await card(page, 'Existing chat').locator('[data-act=open]').click();
+  await expect(page).toHaveURL(/\/app\/c[0-9a-f]+$/);
+  await ui(page, '#chatbar [data-view=graph]').click();
+  await resetGeminiMode(page);
+
+  // Chat view is Gemini's page as it is: no draft panel, Gemini's own prompt box and model menu,
+  // which the extension leaves alone.
+  await ui(page, '#newRoot').click();
+  await ui(page, '#insActions [data-ia=open]').click();
+  await expect(page).toHaveURL(/\/app$/);
+  await expect(ui(page, '#overlay')).toBeHidden();
+  await expect(ui(page, '#chatbar .cur')).toHaveText('New chat');
+  await expect(page.locator('bard-mode-switcher button')).toBeVisible();
+  await page.waitForTimeout(1500);
+  await expect(page.locator('bard-mode-switcher .label')).toHaveText('Fast');
+
+  await page.locator('.ql-editor').click();
+  await page.keyboard.type('Started in Gemini');
+  await page.locator('button.send-button').click();
+  await expect(page).toHaveURL(/\/app\/c[0-9a-f]+$/);
+  await expect(page.locator('model-response message-actions')).toHaveCount(1, { timeout: 20000 });
+  await expect(ui(page, '#chatbar .cur')).toHaveText('Started in Gemini', { timeout: 15000 });
+  const n = (await storedNodes(page)).find(x => x.title === 'Started in Gemini');
+  expect(n.conversationId).toBe(page.url().split('/').pop());
+  expect(n.messages.map(m => m.role)).toEqual(['user', 'model']);
+  expect(n.messages[1].text).toContain('Mode: Fast · Thinking: Low.');
+  expect(n).toMatchObject({ status: 'done', model: 'Fast' });
+  await ui(page, '#chatbar [data-view=graph]').click();
+  await expect(ui(page, '.node')).toHaveCount(2); // no extra node was made
+
+  // Opening another chat from Gemini's sidebar while an empty node is shown doesn't take it over.
+  await ui(page, '#newRoot').click();
+  await ui(page, '#insActions [data-ia=open]').click();
+  await expect(page).toHaveURL(/\/app$/);
+  await page.locator('a.conversation').first().click();
+  await expect(page).toHaveURL(/\/app\/c[0-9a-f]+$/);
+  await expect.poll(async () => (await storedNodes(page)).find(x => x.title === 'New chat')?.conversationId ?? null).toBeNull();
+});
+
+/* ---------------- rebuilding a graph from the chats on the site ---------------- */
+
+test('a deleted graph is rebuilt from its Gemini chats, forks and merges linked', async ({ page }) => {
+  await newRoot(page, 'Root question');
+  await newRoot(page, 'Unrelated chat');
+  await waitDone(page, 'Root question');
+  await card(page, 'Root question').locator('[data-act=fork]').click();
+  const input = ui(page, '.node.quick .node-quick input').last();
+  await input.fill('Cheaper version');
+  await input.press('Enter');
+  await waitDone(page, 'Cheaper version');
+  await waitDone(page, 'Unrelated chat');
+  await ui(page, '#zFit').click();
+  await card(page, 'Cheaper version').locator('.node-head').click();
+  await card(page, 'Root question').locator('.node-head').click({ modifiers: ['Shift'] });
+  await ui(page, '[data-sb=merge]').click();
+  await ui(page, '#mGo').click();
+  await waitDone(page, 'Merge: Cheaper version + Root question');
+
+  // What the graph looked like, by Gemini chat.
+  const shape = list => {
+    const byId = new Map(list.map(n => [n.id, n]));
+    return Object.fromEntries(list.map(n => [n.conversationId, {
+      title: n.title, kind: n.kind, parents: n.parents.map(p => [byId.get(p.id).conversationId, p.at]), messages: n.messages.map(m => m.text),
+    }]));
+  };
+  const before = shape(await storedNodes(page));
+  const unrelated = Object.keys(before).find(c => before[c].title === 'Unrelated chat');
+  delete before[unrelated];
+
+  // Delete the graph, then reload so Gemini's sidebar lists every chat.
+  await ui(page, '#gSwitch').click();
+  await ui(page, '[data-m=deleteGraph]').click();
+  await ui(page, '.cf-ok').click();
+  await expect.poll(async () => (await storedNodes(page)).length).toBe(0);
+  await page.reload();
+  await page.locator('ai-chat-graph .topbar').waitFor();
+
+  await ui(page, '#moreBtn').click();
+  await ui(page, '[data-m=rebuild]').click();
+  await expect(ui(page, '.rb-row')).toHaveCount(4);
+  await expect(ui(page, '.rb-row input:checked')).toHaveCount(4);
+  await ui(page, '[data-rb=read]').click();
+  await expect(ui(page, '.rb-sum')).toContainText('4 chats read', { timeout: 60000 });
+  await expect(ui(page, '.rb-sum')).toContainText('1 fork and 1 merge linked to the chats they came from');
+  await expect(ui(page, '[data-rb=create]')).toHaveText('Create graph with 3 nodes'); // the unrelated chat is left out…
+  await ui(page, '[data-opt=standalone]').check();
+  await expect(ui(page, '[data-rb=create]')).toHaveText('Create graph with 4 nodes'); // … unless asked for
+  await ui(page, '[data-opt=standalone]').uncheck();
+  await ui(page, '#rbName').fill('Worlds');
+  await ui(page, '[data-rb=create]').click();
+
+  await expect(ui(page, '#rebuildModal')).toBeHidden();
+  await expect(ui(page, '#gTitle')).toHaveText('Worlds');
+  await expect(ui(page, '.node')).toHaveCount(3);
+  expect(shape(await storedNodes(page))).toEqual(before);
+  await expect(page).toHaveURL(/\/app$/); // the page is back where it was
+
+  // The rebuilt fork opens its Gemini chat like any other node.
+  await ui(page, '.node').filter({ has: page.locator('.title', { hasText: /^Cheaper version$/ }) }).locator('[data-act=open]').click();
+  await expect(ui(page, '#chatbar .crumbs')).toContainText('Root question');
+  await expect(page.locator('.gg-seed-tail')).toHaveText('Cheaper version');
 });
 
 /* ---------------- data saved by "Gemini Graph" (before the project was renamed) ---------------- */
@@ -257,7 +364,7 @@ test('graphs, settings and exports saved by Gemini Graph still load', async ({ p
         conversationId: null, accountPath: '', messages: [], status: 'draft', error: null,
         gist: '', unread: false, createdAt: now, lastAt: now, lastJob: null,
       },
-      settings: { workerHost: 'auto', maxParallel: 3, smartGist: true, newChatModel: 'Pro', newChatNative: false },
+      settings: { workerHost: 'auto', maxParallel: 3, smartGist: true, newChatModel: 'Pro' },
     });
   });
   await page.goto('https://gemini.google.com/app');
@@ -266,7 +373,6 @@ test('graphs, settings and exports saved by Gemini Graph still load', async ({ p
   await ui(page, '#moreBtn').click();
   await ui(page, '[data-m=settings]').click();
   await expect(ui(page, 'select[data-site=newChatModel]')).toHaveValue('Pro');
-  await expect(ui(page, 'input[data-site=newChatNative]')).not.toBeChecked();
   await ui(page, '#settingsModal [data-close]').click();
 
   // An export file in the old format.

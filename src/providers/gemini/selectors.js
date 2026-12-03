@@ -45,6 +45,11 @@ export const SELECTORS = {
     'a[href="/app"]',
   ],
   sidebar: ['bard-sidenav', 'side-navigation-v2', 'mat-sidenav', 'bard-sidenav-container mat-drawer'],
+  // Links to the user's chats in the sidebar's recent list (for rebuilding a graph from them).
+  chatLink: ['a[data-test-id="conversation"]', 'a.conversation', '[data-test-id="conversation"] a'],
+  chatLinkTitle: ['.conversation-title'],
+  // "Show more" under the recent list, where Gemini shows one instead of loading on scroll.
+  moreChats: ['[data-test-id="show-more-button"] button', 'button[data-test-id="show-more-button"]', 'button.show-more-button'],
   // Title of the open chat in the sidebar's recent list.
   selectedChatTitle: [
     '.conversation.selected .conversation-title',

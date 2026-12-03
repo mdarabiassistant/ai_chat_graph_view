@@ -8,7 +8,7 @@
 import { S, invalidate, onRender, $, currentGraph } from './state.js';
 import * as A from './actions.js';
 import { ic, chipHTML, threadHTML, statusKey, nodeSubtitle } from './render.js';
-import { esc, clip, sleep } from '../core/util.js';
+import { esc, clip, sleep, autoTitle } from '../core/util.js';
 import { lineage, childrenOf, nodeByConversation, mergeTranscript } from '../core/graph.js';
 import { isSeed, seedTail } from '../core/prompts.js';
 import { makeGist } from '../core/gist.js';
@@ -47,7 +47,7 @@ const barNode = () => (S.chatNodeId && S.nodes.get(S.chatNodeId)) || nodeByConve
 
 export function showsDraftPanel() {
   const n = S.chatNodeId && S.nodes.get(S.chatNodeId);
-  if (S.view !== 'chat' || !n) return false;
+  if (S.view !== 'chat' || !n || A.opensNatively(n)) return false;
   return !n.conversationId || (n.status === 'generating' && S.convId !== n.conversationId);
 }
 
@@ -65,6 +65,11 @@ function render() {
   if (n && !draft && n.conversationId && S.convId !== n.conversationId && navigatingFor !== n.id) {
     navigatingFor = n.id;
     A.navigateToConversation(n).finally(() => { navigatingFor = null; });
+  }
+  // An empty node is shown as the site's own new-chat page.
+  if (A.opensNatively(n) && S.convId && navigatingFor !== n.id) {
+    navigatingFor = n.id;
+    A.navigateToNewChat().finally(() => { navigatingFor = null; });
   }
 
   const crumbs = crumbsHTML(barNode());
@@ -275,7 +280,9 @@ async function watchNativeGeneration() {
 async function watchOnce() {
   const n = nodeByConversation(S.nodes, S.convId);
   const gen = G.isGenerating();
-  if (gen && !wasGenerating && n && n.status !== 'generating') {
+  // (A chat started for an empty node is linked to it once the site gives it an id, which can
+  // be after the reply has started, so this doesn't wait for the start of a generation.)
+  if (gen && n && n.status !== 'generating' && nativeNodeId !== n.id) {
     nativeNodeId = n.id;
     S.live.set(n.id, { partial: '', startedAt: Date.now(), native: true });
     await A.patch(n, { status: 'generating', error: null, lastAt: Date.now() });
@@ -307,6 +314,9 @@ async function syncFromPage(id, { quiet = false } = {}) {
   }
   const lastModel = [...merged].reverse().find(m => m.role === 'model');
   const gist = lastModel ? await makeGist(lastModel.text, { smart: S.settings.smartGist }) : n.gist;
-  await A.patch(n, { messages: merged, gist, status: 'done', error: null, lastAt: Date.now(), unread: false });
+  // A chat started in the site's own new-chat page for an empty node: name the node after it.
+  const firstUser = merged.find(m => m.role === 'user');
+  const title = n.title === 'New chat' && !n.messages.length && firstUser ? autoTitle(firstUser.text) : n.title;
+  await A.patch(n, { title, messages: merged, gist, status: 'done', error: null, lastAt: Date.now(), unread: false });
   if (!quiet) invalidate();
 }

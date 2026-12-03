@@ -62,13 +62,13 @@ test('providers are found by id and by page URL; data without one is Gemini’s'
 test('site settings: per-site values, defaults, and Gemini’s from before multi-site support', () => {
   assert.deepEqual(siteSettings({}, 'gemini'), SITE_DEFAULTS);
   // Older versions saved Gemini's model settings at the top level.
-  const legacy = { workerHost: 'auto', newChatModel: 'Pro', newChatNative: false };
+  const legacy = { workerHost: 'auto', newChatModel: 'Pro', newChatThinking: 'High' };
   assert.equal(siteSettings(legacy, 'gemini').newChatModel, 'Pro');
-  assert.equal(siteSettings(legacy, 'gemini').newChatNative, false);
+  assert.equal(siteSettings(legacy, 'gemini').newChatThinking, 'High');
   assert.equal(siteSettings(legacy, 'other').newChatModel, '');
   // Values saved per site win over the old top-level ones.
   const both = { ...legacy, sites: { gemini: { newChatModel: 'Fast' }, other: { newChatModel: 'X' } } };
   assert.equal(siteSettings(both, 'gemini').newChatModel, 'Fast');
-  assert.equal(siteSettings(both, 'gemini').newChatNative, false);
+  assert.equal(siteSettings(both, 'gemini').newChatThinking, 'High');
   assert.equal(siteSettings(both, 'other').newChatModel, 'X');
 });

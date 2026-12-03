@@ -16,7 +16,7 @@ import { mountInspector } from './inspector.js';
 import { mountMergeDialog } from './merge-dialog.js';
 import { mountChatView, showsDraftPanel, noteJobEnded } from './chat-view.js';
 import { mountMenus, renderTopbar, startGraphRename, closeMenu } from './menus.js';
-import { checkNewChatDefaults } from './new-chat-defaults.js';
+import { mountRebuild } from './rebuild.js';
 
 const shell = name => `
 <div class="app">
@@ -118,6 +118,11 @@ const shell = name => `
     <div id="settingsBody"></div>
   </div></div>
 
+  <div class="modal" id="rebuildModal"><div class="dlg wide" role="dialog" aria-label="Rebuild a graph">
+    <div class="dlg-head"><span class="kind">${ic('tidy')}</span><h3>Rebuild a graph from ${name} chats</h3><button class="x" data-close title="Close">${ic('close')}</button></div>
+    <div id="rebuildBody"></div>
+  </div></div>
+
   <div class="modal" id="confirmModal"><div class="dlg narrow" role="alertdialog">
     <h3 class="cf-title"></h3><p class="cf-body"></p>
     <div class="dlg-foot"><button class="btn ghost cf-cancel">Cancel</button><button class="btn danger-fill cf-ok"></button></div>
@@ -152,6 +157,7 @@ export async function startApp() {
   mountMergeDialog();
   mountChatView();
   mountMenus();
+  mountRebuild();
   wireTopbar();
   wireKeyboard(host);
 
@@ -196,6 +202,9 @@ function wireKeyboard(host) {
   // Keys typed inside the overlay must not reach the site's own shortcuts.
   for (const type of ['keydown', 'keyup', 'keypress']) host.addEventListener(type, e => e.stopPropagation());
   host.addEventListener('keydown', e => {
+    // Only the user's own keys: the extension sends Escape to the focused element when it
+    // closes the site's menus (see providers/*/models.js), and that must not clear the graph.
+    if (!e.isTrusted) return;
     const t = e.composedPath()[0];
     if (t?.matches?.('input,textarea,select') || t?.isContentEditable) return;
     if (S.root.querySelector('.modal.on')) return;
@@ -303,7 +312,6 @@ function watchPage() {
     app.style.setProperty('--left', left + 'px');
   }
   if (++themeCheck % 4 === 1) applyTheme();
-  checkNewChatDefaults();
 }
 
 function applyTheme() {

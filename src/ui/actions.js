@@ -3,7 +3,7 @@
 
 import { S, invalidate, graphNodes, toast } from './state.js';
 import { store, graphProvider } from '../core/store.js';
-import { uid, autoTitle, esc, clip } from '../core/util.js';
+import { uid, autoTitle, esc, clip, sleep } from '../core/util.js';
 import { effectiveHistory, descendants, freeSpot, childrenOf, mergeTranscript, nodeByConversation, findModelMessage } from '../core/graph.js';
 import { buildForkPrompt, buildMergePrompt } from '../core/prompts.js';
 import { makeGist } from '../core/gist.js';
@@ -243,6 +243,13 @@ export async function deleteNodes(ids) {
 
 /* ---------------- chat view ---------------- */
 
+/**
+ * An empty root node has nothing for the extension to send first, so chat view shows the
+ * site's own new-chat page for it, untouched (with the site's model menu). The chat the user
+ * starts there becomes the node's (see adoptNewChat).
+ */
+export const opensNatively = n => !!n && n.kind === 'root' && !n.conversationId && n.status === 'draft' && !n.messages.length;
+
 export function setView(view) {
   S.view = view;
   if (view === 'chat') { S.pick = null; }
@@ -268,10 +275,12 @@ export async function openInChat(n) {
  */
 export function applyUrl() {
   const conv = site.conversationIdFromPath(location.pathname);
+  if (!S.convId && G.isGenerating()) newChatSentAt = Date.now();
   if (conv === S.convId) return false;
+  const prev = S.convId;
   S.convId = conv;
   S.staleConv = null;
-  const mapped = nodeByConversation(S.nodes, conv);
+  const mapped = nodeByConversation(S.nodes, conv) || (conv && !prev ? adoptNewChat(conv) : null);
   if (mapped) S.chatNodeId = mapped.id;
   else if (conv) S.chatNodeId = null;
   else if (S.nodes.get(S.chatNodeId)?.conversationId) S.chatNodeId = null;
@@ -279,15 +288,57 @@ export function applyUrl() {
   return true;
 }
 
+let newChatSentAt = 0; // last time the site's new-chat page was seen generating a reply
+
+/**
+ * The site gave the new-chat page a conversation id. If that page was showing an empty node
+ * and the user sent a message there (rather than opening another chat), the chat is the node's.
+ */
+function adoptNewChat(conv) {
+  const n = S.chatNodeId && S.nodes.get(S.chatNodeId);
+  if (S.view !== 'chat' || !opensNatively(n)) return null;
+  if (!G.isGenerating() && Date.now() - newChatSentAt > 60000) return null;
+  const next = { ...n, conversationId: conv, accountPath: S.accountPath, model: site.models?.currentModelLabel() || '', lastAt: Date.now() };
+  save(next);
+  return next;
+}
+
 let navUntil = 0;
+let navDepth = 0;
 /** True while the extension itself is changing the page URL (so the URL watcher doesn't react). */
-export const isNavigating = () => Date.now() < navUntil;
+export const isNavigating = () => navDepth > 0 || Date.now() < navUntil;
+
+/** Run `fn`, which moves the page between chats, without the URL watcher switching views. */
+export async function whileNavigating(fn) {
+  navDepth++;
+  try {
+    return await fn();
+  } finally {
+    navDepth--;
+    navUntil = Date.now() + 1000;
+    applyUrl();
+  }
+}
 
 export async function navigateToConversation(n) {
   const id = n.conversationId;
   if (!id || S.convId === id) return;
   navUntil = Date.now() + 8000;
   try { await navigateInPlace(n, id); } finally { applyUrl(); navUntil = Date.now() + 1000; }
+}
+
+/** Show the site's own new-chat page (for an empty node) without reloading the page. */
+export async function navigateToNewChat() {
+  if (!S.convId) return;
+  navUntil = Date.now() + 8000;
+  try {
+    window.postMessage({ __gg: 'navigate', url: site.newChatPath(location.pathname) }, location.origin);
+    for (let i = 0; i < 20 && site.conversationIdFromPath(location.pathname); i++) await sleep(150);
+    if (site.conversationIdFromPath(location.pathname)) G.q('newChat')?.click();
+  } finally {
+    applyUrl();
+    navUntil = Date.now() + 1000;
+  }
 }
 
 async function navigateInPlace(n, id) {

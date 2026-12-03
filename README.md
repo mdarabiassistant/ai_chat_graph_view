@@ -96,6 +96,7 @@ an unpacked extension's id, and with it your saved graphs, is tied to its folder
 | Navigate the canvas | Scroll to pan, <kbd>⌘</kbd>/<kbd>Ctrl</kbd>+scroll or pinch to zoom, **Fit**, **Tidy** |
 | Several graphs | Click the graph name (top left) to switch, create, rename or delete graphs |
 | Back up | **⋯ → Export graph (JSON)** / **Import graph…** |
+| Rebuild a lost graph | **⋯ → Rebuild a graph from Gemini chats…**: tick chats from the site's sidebar; forks and merges made with the extension are linked again (see below) |
 | Default model for new chats | **⋯ → Settings → New chats**: pick a model and thinking level from the site's own menu (sites whose adapter supports it) |
 
 Node status: **Draft** (no prompt yet), **Generating** (live text on the card), **New** (finished
@@ -125,9 +126,17 @@ by hand, so everything runs on your existing account and plan.
 - **Default model and thinking level** (for sites whose adapter can drive the model menu; Gemini
   today): before a new chat's first message, the extension opens the site's model menu (invisibly),
   picks the configured choice by its label, and checks that it took. If a choice is missing, the
-  message still goes out on the current model and the node shows a warning. Optionally the same
-  happens when you start a new chat in the site itself. Replies in an existing chat keep that chat's
-  model. The side panel shows the model each node used.
+  message still goes out on the current model and the node shows a warning. This is only for the
+  chats the graph starts in the background (new nodes, forks, merges): the site's own page, and
+  replies in an existing chat, keep the model chosen there. The side panel shows the model each
+  node used.
+- **Rebuilding a graph** works because a fork's or merge's first message quotes the
+  conversation it builds on, exactly as the extension sent it. The extension opens each ticked
+  chat behind the graph, reads it, and finds the chat and reply each quote ends with. That gives
+  back the links and fork points, and names that a child quoted. Card positions, and names
+  nobody quoted, aren't stored anywhere and can't be recovered. A fork whose source chat wasn't
+  read becomes a root that keeps the quoted conversation. Chats linked to no other are left out
+  unless you ask for them.
 - **Gists** come from Chrome's on-device Summarizer (Gemini Nano) when it's available (Chrome only;
   see **⋯ → Settings**), otherwise from the first sentences of the reply.
 - **Browsers:** one code base builds for Chrome-family browsers, Firefox and Safari (`build.mjs`).
@@ -153,11 +162,12 @@ src/
   content/worker.js             Runs one job inside a hidden chat page
   content/page-hook.js          Runs in the page: detects when a reply stream ends; in-app navigation
   core/graph.js                 Pure graph logic: lineage, inherited context, layout, transcript sync
-  core/prompts.js               Fork/merge prompt formats and merge strategies
+  core/prompts.js               Fork/merge prompt formats (and reading them back) and merge strategies
+  core/rebuild.js               Rebuilds a graph from chats: links forks and merges to their sources
   core/store.js                 Extension storage (one key per node; per-site settings)
   core/gist.js                  On-device summary with fallback
   ui/                           Overlay (shadow DOM): graph view, inspector, merge dialog, chat view, menus
-  ui/new-chat-defaults.js       Applies the default model when you start a new chat in the site itself
+  ui/rebuild.js                 "Rebuild a graph from … chats": picks and reads chats, saves the graph
 test/
   unit/                         node:test unit tests
   e2e/                          Playwright tests: the built extension against a stand-in chat page
@@ -196,7 +206,8 @@ model. Before writing selectors, open the site with DevTools and find each eleme
    one question-and-answer pair), `userQuery`, `userText`, `userTextLine` (optional),
    `modelResponse`, `modelText`, `responseActions` (where **Fork from here** goes), `responseError`,
    `chatScroller`, `newChat`, `sidebar`, `selectedChatTitle`, `hiddenText` (screen-reader-only text
-   to ignore). `MARKDOWN_SKIP` lists elements to leave out when a reply is converted to Markdown.
+   to ignore), and for rebuilding graphs `chatLink` and `chatLinkTitle` (the sidebar's chat
+   links) and `moreChats` (optional: its "Show more" button). `MARKDOWN_SKIP` lists elements to leave out when a reply is converted to Markdown.
 3. **`models.js` (optional):** if the site has a model menu, export `pickerButtons()`,
    `currentModelLabel()`, `readChoices()` and `applyChatDefaults({ model, thinking })`. Without it,
    the **New chats** settings are hidden for that site.

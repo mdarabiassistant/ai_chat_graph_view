@@ -175,6 +175,13 @@ async function openPath(button, titles) {
   return panel;
 }
 
+/** The focused element, looking inside open shadow roots. */
+function deepActiveElement() {
+  let el = document.activeElement;
+  while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
+  return el;
+}
+
 let queue = Promise.resolve();
 
 /**
@@ -191,14 +198,14 @@ function driving(fn) {
         `${scoped(SELECTORS.iconText.map(i => ' ' + i))}{display:none!important}`;
       document.head.appendChild(st);
     }
-    const focus = document.activeElement;
+    const focus = deepActiveElement(); // inside the extension's overlay, if focus is there
     document.documentElement.classList.add('gg-driving-menus');
     try {
       return await fn();
     } finally {
       await closeMenus().catch(() => {});
       document.documentElement.classList.remove('gg-driving-menus');
-      if (focus && focus !== document.activeElement && focus.isConnected) focus.focus?.({ preventScroll: true });
+      if (focus && focus !== deepActiveElement() && focus.isConnected) focus.focus?.({ preventScroll: true });
     }
   };
   const p = queue.then(run, run);

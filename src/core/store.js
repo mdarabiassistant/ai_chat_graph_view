@@ -17,10 +17,10 @@ export const DEFAULT_SETTINGS = {
 /** Settings that differ per chat site, because each site has its own models and menus. */
 export const SITE_DEFAULTS = {
   // Model and thinking level for every new chat, by their label in the site's model menu
-  // ('' = whatever the site picks). Applies to new nodes, forks and merges.
+  // ('' = whatever the site picks). Applies to the chats the graph starts in the background:
+  // new nodes, forks and merges. The site's own page is left alone.
   newChatModel: '',
   newChatThinking: '',
-  newChatNative: true,  // also apply when the user starts a new chat in the site's own UI
   pickerChoices: [],    // last list read from the site's model menu (for the settings dropdowns)
 };
 
